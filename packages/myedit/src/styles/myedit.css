@@ -119,11 +119,21 @@
   color: var(--myedit-muted);
 }
 
-/* Dimmed markdown syntax tokens when cursor is on the line */
+/* Smoothly revealed markdown syntax tokens when cursor enters the line */
+@keyframes myedit-marker-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.65;
+  }
+}
+
 .myedit-syntax-marker {
   color: var(--myedit-muted);
   opacity: 0.65;
   font-weight: 400;
+  animation: myedit-marker-reveal 0.14s ease-out;
 }
 
 /* Inline formatting */
@@ -238,11 +248,21 @@
 .myedit-alert.myedit-blockquote-active {
   border-left-width: 3px;
 }
+@keyframes myedit-quote-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .myedit-quote-marker {
   display: inline-block;
   width: 16px;
   color: var(--myedit-muted) !important;
   font-weight: 700;
+  animation: myedit-quote-reveal 0.14s ease-out;
 }
 .myedit-quote-marker * {
   color: inherit !important;

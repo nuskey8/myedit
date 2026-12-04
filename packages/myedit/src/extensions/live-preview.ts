@@ -1,5 +1,12 @@
 import { syntaxTree } from "@codemirror/language";
-import { EditorState, Facet, Prec, type Range, StateField } from "@codemirror/state";
+import {
+  EditorSelection,
+  EditorState,
+  Facet,
+  Prec,
+  type Range,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -416,7 +423,8 @@ function buildLivePreview(
             const hideTo = Math.min(mark.to + 1, line.to);
             decorations.push(DECO_HIDE.range(mark.from, hideTo));
           } else if (mark) {
-            decorations.push(DECO_SYNTAX_MARKER.range(mark.from, mark.to));
+            const showTo = Math.min(mark.to + 1, line.to);
+            decorations.push(DECO_SYNTAX_MARKER.range(mark.from, showTo));
           }
         }
         return;
@@ -563,13 +571,16 @@ function buildLivePreview(
         inlineSkipRanges.push({ from, to });
         const line = doc.lineAt(from);
         decorations.push(DECO_INLINE_CODE.range(from, to));
-        if (!activeLines.has(line.number)) {
-          const text = doc.sliceString(from, to);
-          const tickMatch = /^`+/.exec(text);
-          const tickLen = tickMatch ? tickMatch[0].length : 1;
-          if (to - from > tickLen * 2) {
+        const text = doc.sliceString(from, to);
+        const tickMatch = /^`+/.exec(text);
+        const tickLen = tickMatch ? tickMatch[0].length : 1;
+        if (to - from > tickLen * 2) {
+          if (!activeLines.has(line.number)) {
             decorations.push(DECO_HIDE.range(from, from + tickLen));
             decorations.push(DECO_HIDE.range(to - tickLen, to));
+          } else {
+            decorations.push(DECO_SYNTAX_MARKER.range(from, from + tickLen));
+            decorations.push(DECO_SYNTAX_MARKER.range(to - tickLen, to));
           }
         }
         return false;
@@ -819,6 +830,51 @@ function buildLivePreview(
     sourceModeLines,
   };
 }
+
+/**
+ * Prevents tiny pointer jitter during a single click from accidentally selecting
+ * text when inline syntax markers (e.g. `## `) expand on the clicked line.
+ */
+export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view, event) => {
+  if (event.button !== 0 || event.detail > 1) return null;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let start = view.posAndSideAtCoords({ x: startX, y: startY }, false);
+  let startSel = view.state.selection;
+  let dragged = false;
+
+  return {
+    update(update) {
+      if (update.docChanged) {
+        start = {
+          pos: update.changes.mapPos(start.pos),
+          assoc: start.assoc,
+        };
+        startSel = startSel.map(update.changes);
+      }
+    },
+    get(curEvent, extend, multiple) {
+      if (!dragged && Math.hypot(curEvent.clientX - startX, curEvent.clientY - startY) >= 5) {
+        dragged = true;
+      }
+      const cur = dragged
+        ? view.posAndSideAtCoords({ x: curEvent.clientX, y: curEvent.clientY }, false)
+        : start;
+      const range =
+        start.pos === cur.pos
+          ? EditorSelection.cursor(cur.pos, cur.assoc)
+          : EditorSelection.range(start.pos, cur.pos, cur.assoc);
+
+      if (extend) {
+        return startSel.replaceRange(startSel.main.extend(range.from, range.to, range.assoc));
+      }
+      if (multiple) {
+        return startSel.addRange(range);
+      }
+      return EditorSelection.create([range]);
+    },
+  };
+});
 
 export const livePreviewField = StateField.define<LivePreviewState>({
   create(state) {

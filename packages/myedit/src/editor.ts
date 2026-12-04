@@ -16,6 +16,7 @@ import {
   featuresConfigFacet,
   livePreviewField,
   replacedBlockDeleteKeymap,
+  smoothMouseSelectionStyle,
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
 import {
@@ -155,6 +156,7 @@ export class MyEdit {
       myEditBaseTheme,
       myEditSyntaxHighlighting,
       livePreviewField,
+      smoothMouseSelectionStyle,
       blockSelectionPlugin,
       replacedBlockDeleteKeymap,
       this.readOnlyCompartment.of(EditorState.readOnly.of(options.readOnly ?? false)),
