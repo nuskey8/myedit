@@ -3,47 +3,35 @@ import {
   type CompletionContext,
   type CompletionResult,
   type CompletionSource,
-} from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { languages } from '@codemirror/language-data';
-import { search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState } from '@codemirror/state';
-import {
-  drawSelection,
-  EditorView,
-  keymap,
-  placeholder as cmPlaceholder,
-} from '@codemirror/view';
-import { GFM } from '@lezer/markdown';
+} from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { languages } from "@codemirror/language-data";
+import { search, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState } from "@codemirror/state";
+import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
+import { GFM } from "@lezer/markdown";
 import {
   blockSelectionPlugin,
   featuresConfigFacet,
   livePreviewField,
   replacedBlockDeleteKeymap,
   wikilinkConfigFacet,
-} from './extensions/live-preview.ts';
+} from "./extensions/live-preview.ts";
 import {
   markdownCommandsKeymap,
   slashCommandSource,
   smartEditHandlers,
-} from './extensions/commands.ts';
-import { myEditBaseTheme, myEditSyntaxHighlighting } from './extensions/theme.ts';
-import type {
-  CursorPosition,
-  MyEditOptions,
-  MyEditSelection,
-  MyEditTheme,
-} from './types.ts';
+} from "./extensions/commands.ts";
+import { myEditBaseTheme, myEditSyntaxHighlighting } from "./extensions/theme.ts";
+import type { CursorPosition, MyEditOptions, MyEditSelection, MyEditTheme } from "./types.ts";
 
-function resolveTheme(theme: MyEditTheme): 'light' | 'dark' {
-  if (theme === 'auto') {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light';
+function resolveTheme(theme: MyEditTheme): "light" | "dark" {
+  if (theme === "auto") {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
-    return 'light';
+    return "light";
   }
   return theme;
 }
@@ -56,23 +44,23 @@ export class MyEdit {
   private theme: MyEditTheme;
   private mediaQuery: MediaQueryList | null = null;
   private readonly onMediaChange = (): void => {
-    if (this.theme === 'auto') {
+    if (this.theme === "auto") {
       this.applyThemeAttribute();
     }
   };
 
   constructor(container: HTMLElement, options: MyEditOptions = {}) {
     this.container = container;
-    this.theme = options.theme ?? 'auto';
+    this.theme = options.theme ?? "auto";
 
-    this.root = document.createElement('div');
-    this.root.className = 'myedit-root';
+    this.root = document.createElement("div");
+    this.root.className = "myedit-root";
     this.applyThemeAttribute();
     this.container.appendChild(this.root);
 
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      this.mediaQuery.addEventListener('change', this.onMediaChange);
+    if (typeof window !== "undefined" && window.matchMedia) {
+      this.mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      this.mediaQuery.addEventListener("change", this.onMediaChange);
     }
 
     const updateListener = EditorView.updateListener.of((update) => {
@@ -111,7 +99,7 @@ export class MyEdit {
           if (!items || items.length === 0) return null;
 
           const after = context.state.doc.sliceString(context.pos, context.pos + 2);
-          const hasClosing = after === ']]';
+          const hasClosing = after === "]]";
 
           return {
             from: match.from + 2,
@@ -125,15 +113,13 @@ export class MyEdit {
       );
     }
     const completionExtension =
-      completionSources.length > 0
-        ? autocompletion({ override: completionSources })
-        : [];
+      completionSources.length > 0 ? autocompletion({ override: completionSources }) : [];
 
     const wikilinkClickHandler = wikilinkOptions.onClick
       ? EditorView.domEventHandlers({
           click(event) {
             const target = event.target as HTMLElement | null;
-            const linkEl = target?.closest<HTMLElement>('[data-wikilink]');
+            const linkEl = target?.closest<HTMLElement>("[data-wikilink]");
             if (!linkEl) return false;
             const page = linkEl.dataset.wikilink;
             if (page) {
@@ -171,9 +157,7 @@ export class MyEdit {
       livePreviewField,
       blockSelectionPlugin,
       replacedBlockDeleteKeymap,
-      this.readOnlyCompartment.of(
-        EditorState.readOnly.of(options.readOnly ?? false),
-      ),
+      this.readOnlyCompartment.of(EditorState.readOnly.of(options.readOnly ?? false)),
       updateListener,
     ];
 
@@ -182,7 +166,7 @@ export class MyEdit {
     }
 
     const state = EditorState.create({
-      doc: options.value ?? '',
+      doc: options.value ?? "",
       extensions,
     });
 
@@ -193,7 +177,7 @@ export class MyEdit {
   }
 
   private applyThemeAttribute(): void {
-    this.root.setAttribute('data-theme', resolveTheme(this.theme));
+    this.root.setAttribute("data-theme", resolveTheme(this.theme));
   }
 
   getValue(): string {
@@ -215,9 +199,7 @@ export class MyEdit {
 
   setReadOnly(readOnly: boolean): void {
     this.view.dispatch({
-      effects: this.readOnlyCompartment.reconfigure(
-        EditorState.readOnly.of(readOnly),
-      ),
+      effects: this.readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }
 
@@ -255,16 +237,13 @@ export class MyEdit {
 
   destroy(): void {
     if (this.mediaQuery) {
-      this.mediaQuery.removeEventListener('change', this.onMediaChange);
+      this.mediaQuery.removeEventListener("change", this.onMediaChange);
     }
     this.view.destroy();
     this.root.remove();
   }
 }
 
-export function createMyEdit(
-  container: HTMLElement,
-  options?: MyEditOptions,
-): MyEdit {
+export function createMyEdit(container: HTMLElement, options?: MyEditOptions): MyEdit {
   return new MyEdit(container, options);
 }
