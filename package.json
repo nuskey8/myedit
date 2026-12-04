@@ -1,0 +1,27 @@
+{
+  "name": "myedit-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "demo",
+    "benches"
+  ],
+  "scripts": {
+    "dev": "vp -C demo dev",
+    "build": "vp run --filter './packages/*' build && vp run --filter ./demo build",
+    "typecheck": "vp exec tsc -p tsconfig.json --noEmit && vp exec tsc -p demo/tsconfig.json --noEmit",
+    "test": "vp test",
+    "bench": "bun benches/editor.bench.ts",
+    "check": "vp check --deny-warnings"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "tinybench": "^6.2.5",
+    "typescript": "^5.8.0",
+    "vite-plus": "latest"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vitest": "5.1.2"
+  }
+}

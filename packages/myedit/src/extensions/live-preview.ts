@@ -1,0 +1,1055 @@
+import { syntaxTree } from "@codemirror/language";
+import { EditorState, Facet, Prec, type Range, StateField } from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
+import infoSvg from "../assets/icons/lucide/info.svg";
+import lightbulbSvg from "../assets/icons/lucide/lightbulb.svg";
+import messageSquareWarningSvg from "../assets/icons/lucide/message-square-warning.svg";
+import octagonAlertSvg from "../assets/icons/lucide/octagon-alert.svg";
+import triangleAlertSvg from "../assets/icons/lucide/triangle-alert.svg";
+import type { AlertType, MyEditFeatures, WikiLinkOptions } from "../types.ts";
+import { CheckboxWidget } from "../widgets/checkbox.ts";
+import { EmbedWidget, parseEmbedUrl } from "../widgets/embed.ts";
+import { HrWidget } from "../widgets/hr.ts";
+import { ImageWidget } from "../widgets/image.ts";
+import { LinkCardWidget } from "../widgets/link-card.ts";
+import { MathWidget } from "../widgets/math.ts";
+import { MermaidWidget } from "../widgets/mermaid.ts";
+import { TableWidget } from "../widgets/table.ts";
+import { toggleSourceModeEffect } from "./source-toggle.ts";
+
+class BulletWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+
+  override toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "myedit-list-bullet";
+    span.textContent = "•";
+    return span;
+  }
+}
+
+const LUCIDE_ALERT_ICONS: Record<AlertType, string> = {
+  note: infoSvg,
+  tip: lightbulbSvg,
+  important: messageSquareWarningSvg,
+  warning: triangleAlertSvg,
+  caution: octagonAlertSvg,
+};
+
+class AlertTitleWidget extends WidgetType {
+  constructor(
+    private readonly alertType: AlertType,
+    private readonly label: string,
+  ) {
+    super();
+  }
+
+  override eq(other: AlertTitleWidget): boolean {
+    return this.alertType === other.alertType && this.label === other.label;
+  }
+
+  override toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = `myedit-alert-title myedit-alert-title-${this.alertType}`;
+    span.innerHTML = `${LUCIDE_ALERT_ICONS[this.alertType]}<span>${this.label}</span>`;
+    return span;
+  }
+}
+
+export const wikilinkConfigFacet = Facet.define<WikiLinkOptions, WikiLinkOptions>({
+  combine: (values) => values[values.length - 1] ?? {},
+});
+
+export const featuresConfigFacet = Facet.define<MyEditFeatures, Required<MyEditFeatures>>({
+  combine: (values) => {
+    const merged = values[values.length - 1] ?? {};
+    return {
+      mermaid: merged.mermaid ?? true,
+      math: merged.math ?? true,
+      table: merged.table ?? true,
+      embeds: merged.embeds ?? true,
+      linkCards: merged.linkCards ?? true,
+      wikilink: merged.wikilink ?? true,
+      highlight: merged.highlight ?? true,
+      subSup: merged.subSup ?? true,
+      slashCommands: merged.slashCommands ?? true,
+      shortcuts: merged.shortcuts ?? true,
+      search: merged.search ?? true,
+    };
+  },
+});
+
+// Reusable static decorations to minimize allocations & GC pressure
+const DECO_HIDE = Decoration.replace({});
+const DECO_BULLET = Decoration.replace({ widget: new BulletWidget() });
+const DECO_LIST_MARKER_ACTIVE = Decoration.mark({ class: "myedit-list-marker-active" });
+const DECO_SYNTAX_MARKER = Decoration.mark({ class: "myedit-syntax-marker" });
+const DECO_STRONG = Decoration.mark({ class: "myedit-strong" });
+const DECO_EM = Decoration.mark({ class: "myedit-em" });
+const DECO_STRIKE = Decoration.mark({ class: "myedit-strike" });
+const DECO_INLINE_CODE = Decoration.mark({ class: "myedit-inline-code" });
+const DECO_LINK = Decoration.mark({ class: "myedit-link" });
+const DECO_HIGHLIGHT = Decoration.mark({ class: "myedit-highlight" });
+const DECO_SUP = Decoration.mark({ class: "myedit-sup" });
+const DECO_SUB = Decoration.mark({ class: "myedit-sub" });
+const DECO_MATH_SOURCE = Decoration.mark({ class: "myedit-math-source" });
+const DECO_FOOTNOTE_REF = Decoration.mark({ class: "myedit-footnote-ref" });
+const DECO_FOOTNOTE_DEF_LINE = Decoration.line({ class: "myedit-footnote-def" });
+const DECO_TASK_DONE_LINE = Decoration.line({ class: "myedit-task-done" });
+const DECO_FENCE_HIDDEN = Decoration.mark({ class: "myedit-codeblock-fence-hidden" });
+const DECO_MATH_SOURCE_LINE = Decoration.line({ class: "myedit-math-source-line" });
+const DECO_TABLE_SOURCE_LINE = Decoration.line({ class: "myedit-table-source-line" });
+const DECO_HL_KEYWORD = Decoration.mark({ class: "myedit-hl-keyword" });
+const DECO_HL_OPERATOR = Decoration.mark({ class: "myedit-hl-operator" });
+const DECO_HL_STRING = Decoration.mark({ class: "myedit-hl-string" });
+const DECO_HL_CONSTANT = Decoration.mark({ class: "myedit-hl-constant" });
+const DECO_HL_COMMENT = Decoration.mark({ class: "myedit-hl-comment" });
+
+const TEX_TOKEN_RE = /(\\[a-zA-Z]+|\\[^a-zA-Z\s])|([{}[\]^_$]+)|(\b\d+(?:\.\d+)?\b)/g;
+const MERMAID_TOKEN_RE =
+  /(%%.*$)|(\b(?:flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|gitGraph|mindmap|timeline|participant|actor|subgraph|end|loop|alt|else|opt|Note|over|of|LR|RL|TD|TB|BT)\b)|(-->>|->>|-->|-.->|==>|---|[|][^|\n]+[|])|("[^"]*"|\[[^\]]*\]|\{[^}]*\})/gm;
+
+function addRegexHighlights(
+  decorations: Range<Decoration>[],
+  lineFrom: number,
+  text: string,
+  kind: "tex" | "mermaid" | "table-header" | "table-delim" | "table-body",
+): void {
+  if (kind === "tex") {
+    TEX_TOKEN_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = TEX_TOKEN_RE.exec(text)) !== null) {
+      const from = lineFrom + m.index;
+      const to = from + m[0].length;
+      if (m[1]) decorations.push(DECO_HL_KEYWORD.range(from, to));
+      else if (m[2]) decorations.push(DECO_HL_OPERATOR.range(from, to));
+      else if (m[3]) decorations.push(DECO_HL_CONSTANT.range(from, to));
+    }
+    return;
+  }
+
+  if (kind === "mermaid") {
+    MERMAID_TOKEN_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = MERMAID_TOKEN_RE.exec(text)) !== null) {
+      const from = lineFrom + m.index;
+      const to = from + m[0].length;
+      if (m[1]) decorations.push(DECO_HL_COMMENT.range(from, to));
+      else if (m[2]) decorations.push(DECO_HL_KEYWORD.range(from, to));
+      else if (m[3]) decorations.push(DECO_HL_OPERATOR.range(from, to));
+      else if (m[4]) decorations.push(DECO_HL_STRING.range(from, to));
+    }
+    return;
+  }
+
+  // Table rows
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "|") {
+      decorations.push(DECO_HL_OPERATOR.range(lineFrom + i, lineFrom + i + 1));
+    }
+  }
+  if (kind === "table-delim") {
+    const delimRe = /:?-{2,}:?/g;
+    let m: RegExpExecArray | null;
+    while ((m = delimRe.exec(text)) !== null) {
+      decorations.push(DECO_HL_COMMENT.range(lineFrom + m.index, lineFrom + m.index + m[0].length));
+    }
+  } else if (kind === "table-header") {
+    const cellRe = /[^|\s][^|]*[^|\s]|[^|\s]/g;
+    let m: RegExpExecArray | null;
+    while ((m = cellRe.exec(text)) !== null) {
+      decorations.push(DECO_HL_KEYWORD.range(lineFrom + m.index, lineFrom + m.index + m[0].length));
+    }
+  }
+}
+const DECO_HEADING_LINES = [
+  Decoration.line({ class: "myedit-heading myedit-h1" }),
+  Decoration.line({ class: "myedit-heading myedit-h2" }),
+  Decoration.line({ class: "myedit-heading myedit-h3" }),
+  Decoration.line({ class: "myedit-heading myedit-h4" }),
+  Decoration.line({ class: "myedit-heading myedit-h5" }),
+  Decoration.line({ class: "myedit-heading myedit-h6" }),
+];
+
+export interface RangeSpan {
+  from: number;
+  to: number;
+}
+
+interface LivePreviewState {
+  decorations: DecorationSet;
+  replacedBlocks: RangeSpan[];
+  activeLinesKey: string;
+  sourceModeLines: Map<number, number>;
+}
+
+function getActiveLines(state: EditorState): { set: Set<number>; key: string } {
+  const set = new Set<number>();
+  let key = "";
+  for (const range of state.selection.ranges) {
+    const startLine = state.doc.lineAt(range.from).number;
+    const endLine = state.doc.lineAt(range.to).number;
+    key += `${startLine}-${endLine},`;
+    for (let l = startLine; l <= endLine; l++) {
+      set.add(l);
+    }
+  }
+  return { set, key };
+}
+
+function isRangeActive(state: EditorState, from: number, to: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from <= to && range.to >= from) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isRangeSelected(state: EditorState, from: number, to: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (!range.empty && range.from < to && range.to > from) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isInsideReplaced(pos: number, replacedBlocks: RangeSpan[]): boolean {
+  for (let i = 0; i < replacedBlocks.length; i++) {
+    const block = replacedBlocks[i];
+    if (pos >= block.from && pos <= block.to) return true;
+  }
+  return false;
+}
+
+const ALERT_HEADER_RE = /^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;
+const INLINE_MATH_RE = /(?<!\\)\$(?!\$)(?!\s)([^$\n]*?\S)(?<!\\)\$(?!\$)/g;
+const FOOTNOTE_REF_RE = /\[\^([^\]]+)\](?!:)/g;
+const FOOTNOTE_DEF_RE = /^\[\^([^\]]+)\]:/;
+const WIKILINK_RE = /\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g;
+const HIGHLIGHT_RE = /==([^=\n]+)==/g;
+const SUP_RE = /(?<!\[)\^([^^\s\n]+)\^/g;
+const SUB_RE = /(?<!~)~([^~\s\n]+)~(?!~)/g;
+
+function overlapsAny(from: number, to: number, ranges: RangeSpan[]): boolean {
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    if (from < r.to && to > r.from) return true;
+  }
+  return false;
+}
+
+function buildLivePreview(
+  state: EditorState,
+  activeLines: Set<number>,
+  activeLinesKey: string,
+  sourceModeLines: Map<number, number>,
+): LivePreviewState {
+  const decorations: Range<Decoration>[] = [];
+  const replacedBlocks: RangeSpan[] = [];
+  const inlineSkipRanges: RangeSpan[] = [];
+  const fencedCodeRanges: RangeSpan[] = [];
+  const rawSourceLines = new Set<number>();
+  const doc = state.doc;
+  const features = state.facet(featuresConfigFacet);
+  const tree = syntaxTree(state);
+
+  // Pre-collect FencedCode ranges so Block Math ($$ ... $$) does not match inside code blocks
+  tree.iterate({
+    enter(node) {
+      if (node.name === "FencedCode" || node.name === "CodeBlock") {
+        fencedCodeRanges.push({ from: node.from, to: node.to });
+        return false;
+      }
+    },
+  });
+
+  // 1. Fast line-by-line scan for Block Math ($$ ... $$) without doc.toString()
+  let mathStartLine = -1;
+  if (features.math)
+    for (let l = 1; l <= doc.lines; l++) {
+      const line = doc.line(l);
+      if (fencedCodeRanges.length > 0 && isInsideReplaced(line.from, fencedCodeRanges)) {
+        continue;
+      }
+      const trimmed = line.text.trim();
+      if (trimmed === "$$") {
+        if (mathStartLine === -1) {
+          mathStartLine = l;
+        } else {
+          const startLineObj = doc.line(mathStartLine);
+          const from = startLineObj.from;
+          const to = line.to;
+          const inSourceMode = sourceModeLines.has(mathStartLine) && isRangeActive(state, from, to);
+          if (!inSourceMode) {
+            const innerFrom = Math.min(startLineObj.to + 1, line.from);
+            const innerTo = Math.max(innerFrom, line.from - 1);
+            const tex = l > mathStartLine + 1 ? doc.sliceString(innerFrom, innerTo) : "";
+            replacedBlocks.push({ from, to });
+            decorations.push(
+              Decoration.replace({
+                widget: new MathWidget(tex, true, from, mathStartLine),
+                block: true,
+              }).range(from, to),
+            );
+          } else {
+            for (let ml = mathStartLine; ml <= l; ml++) {
+              rawSourceLines.add(ml);
+              const mLine = doc.line(ml);
+              decorations.push(DECO_MATH_SOURCE_LINE.range(mLine.from));
+              addRegexHighlights(decorations, mLine.from, mLine.text, "tex");
+            }
+          }
+          mathStartLine = -1;
+        }
+      }
+    }
+
+  // 2. Walk Lezer Markdown syntax tree
+  tree.iterate({
+    enter(node) {
+      const { from, to, name } = node;
+      if (replacedBlocks.length > 0 && isInsideReplaced(from, replacedBlocks)) {
+        return false;
+      }
+
+      // --- Fenced Code Blocks (including Mermaid via Pele) ---
+      if (name === "FencedCode") {
+        const startLine = doc.lineAt(from);
+        const endLine = doc.lineAt(to);
+        const infoNode = node.node.getChild("CodeInfo");
+        const lang = infoNode
+          ? doc.sliceString(infoNode.from, infoNode.to).trim().toLowerCase()
+          : "";
+
+        const isMermaid = features.mermaid && lang === "mermaid";
+        const innerFrom = Math.min(startLine.to + 1, to);
+        const innerTo = Math.max(innerFrom, endLine.from - 1);
+        const mermaidCode =
+          isMermaid && endLine.number > startLine.number + 1
+            ? doc.sliceString(innerFrom, innerTo)
+            : "";
+
+        const isActiveBlock = isRangeActive(state, from, to);
+        const mermaidInSourceMode =
+          isMermaid && sourceModeLines.has(startLine.number) && isActiveBlock;
+
+        if (isMermaid && !mermaidInSourceMode) {
+          replacedBlocks.push({ from, to });
+          decorations.push(
+            Decoration.replace({
+              widget: new MermaidWidget(mermaidCode, from, startLine.number),
+              block: true,
+            }).range(from, to),
+          );
+          return false;
+        }
+
+        for (let l = startLine.number; l <= endLine.number; l++) {
+          rawSourceLines.add(l);
+          const line = doc.line(l);
+          const classes = ["myedit-codeblock-line"];
+          if (l === startLine.number) classes.push("myedit-codeblock-begin");
+          if (l === endLine.number) classes.push("myedit-codeblock-end");
+          decorations.push(Decoration.line({ class: classes.join(" ") }).range(line.from));
+
+          if (
+            !isActiveBlock &&
+            (l === startLine.number || l === endLine.number) &&
+            line.from < line.to
+          ) {
+            decorations.push(DECO_FENCE_HIDDEN.range(line.from, line.to));
+          } else if (isMermaid && l > startLine.number && l < endLine.number) {
+            addRegexHighlights(decorations, line.from, line.text, "mermaid");
+          }
+        }
+        return false;
+      }
+
+      // --- GFM Tables (stay interactive unless toggled to source mode via code button) ---
+      if (name === "Table" && features.table) {
+        const startLine = doc.lineAt(from).number;
+        const endLine = doc.lineAt(to).number;
+        const inSourceMode = sourceModeLines.has(startLine) && isRangeActive(state, from, to);
+        if (!inSourceMode) {
+          const tableMd = doc.sliceString(from, to);
+          replacedBlocks.push({ from, to });
+          decorations.push(
+            Decoration.replace({
+              widget: new TableWidget(tableMd, from, to, startLine),
+              block: true,
+            }).range(from, to),
+          );
+          return false;
+        }
+        for (let l = startLine; l <= endLine; l++) {
+          rawSourceLines.add(l);
+          const tLine = doc.line(l);
+          decorations.push(DECO_TABLE_SOURCE_LINE.range(tLine.from));
+          const kind =
+            l === startLine ? "table-header" : l === startLine + 1 ? "table-delim" : "table-body";
+          addRegexHighlights(decorations, tLine.from, tLine.text, kind);
+        }
+        return false;
+      }
+
+      // --- Headings (ATXHeading1..6) ---
+      if (name.startsWith("ATXHeading")) {
+        const level = Number(name.slice("ATXHeading".length));
+        if (level >= 1 && level <= 6) {
+          const line = doc.lineAt(from);
+          decorations.push(DECO_HEADING_LINES[level - 1].range(line.from));
+
+          const mark = node.node.getChild("HeaderMark");
+          if (mark && !activeLines.has(line.number)) {
+            const hideTo = Math.min(mark.to + 1, line.to);
+            decorations.push(DECO_HIDE.range(mark.from, hideTo));
+          } else if (mark) {
+            decorations.push(DECO_SYNTAX_MARKER.range(mark.from, mark.to));
+          }
+        }
+        return;
+      }
+
+      // --- Horizontal Rule ---
+      if (name === "HorizontalRule") {
+        const line = doc.lineAt(from);
+        if (!activeLines.has(line.number)) {
+          decorations.push(Decoration.replace({ widget: new HrWidget(from) }).range(from, to));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(from, to));
+        }
+        return false;
+      }
+
+      // --- Blockquotes & GitHub Alerts ---
+      if (name === "Blockquote") {
+        const startLine = doc.lineAt(from).number;
+        const endLine = doc.lineAt(to).number;
+        const firstLineText = doc.line(startLine).text;
+        const alertMatch = ALERT_HEADER_RE.exec(firstLineText);
+        const alertType = alertMatch ? (alertMatch[1].toLowerCase() as AlertType) : null;
+
+        for (let l = startLine; l <= endLine; l++) {
+          const line = doc.line(l);
+          const isActive = activeLines.has(l);
+          const classes = ["myedit-blockquote"];
+          if (isActive) classes.push("myedit-blockquote-active");
+          if (alertType) {
+            classes.push("myedit-alert", `myedit-alert-${alertType}`);
+            if (l === startLine) classes.push("myedit-alert-first");
+            if (l === endLine) classes.push("myedit-alert-last");
+          }
+          decorations.push(Decoration.line({ class: classes.join(" ") }).range(line.from));
+
+          const quotePrefix = /^>\s?/.exec(line.text);
+          if (l === startLine && alertType && !isActive) {
+            const label = alertType.charAt(0).toUpperCase() + alertType.slice(1);
+            decorations.push(
+              Decoration.replace({
+                widget: new AlertTitleWidget(alertType, label),
+              }).range(line.from, line.to),
+            );
+          } else if (!isActive && quotePrefix) {
+            decorations.push(DECO_HIDE.range(line.from, line.from + quotePrefix[0].length));
+          } else if (isActive && quotePrefix) {
+            const markerClass = alertType
+              ? `myedit-quote-marker myedit-quote-marker-${alertType}`
+              : "myedit-quote-marker";
+            decorations.push(
+              Decoration.mark({ class: markerClass }).range(
+                line.from,
+                line.from + quotePrefix[0].length,
+              ),
+            );
+          }
+        }
+        return;
+      }
+
+      // --- Task Lists ---
+      if (name === "TaskMarker") {
+        const line = doc.lineAt(from);
+        const markerText = doc.sliceString(from, to);
+        const checked = markerText.toLowerCase() === "[x]";
+        if (checked) {
+          decorations.push(DECO_TASK_DONE_LINE.range(line.from));
+        }
+        if (!activeLines.has(line.number)) {
+          decorations.push(
+            Decoration.replace({
+              widget: new CheckboxWidget(checked, from, to),
+            }).range(from, to),
+          );
+        }
+        return false;
+      }
+
+      // --- Unordered List Bullet ---
+      if (name === "ListMark") {
+        const line = doc.lineAt(from);
+        const markText = doc.sliceString(from, to);
+        const isBullet = markText === "-" || markText === "*" || markText === "+";
+        if (isBullet) {
+          if (!activeLines.has(line.number)) {
+            const rest = doc.sliceString(to, line.to);
+            if (/^\s+\[[ xX]\]/.test(rest)) {
+              decorations.push(DECO_HIDE.range(from, to + 1));
+            } else {
+              decorations.push(DECO_BULLET.range(from, to));
+            }
+          } else {
+            decorations.push(DECO_LIST_MARKER_ACTIVE.range(from, to));
+          }
+        }
+        return;
+      }
+
+      // --- Strong Emphasis ---
+      if (name === "StrongEmphasis") {
+        const line = doc.lineAt(from);
+        decorations.push(DECO_STRONG.range(from, to));
+        if (!activeLines.has(line.number)) {
+          decorations.push(DECO_HIDE.range(from, from + 2));
+          decorations.push(DECO_HIDE.range(to - 2, to));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(from, from + 2));
+          decorations.push(DECO_SYNTAX_MARKER.range(to - 2, to));
+        }
+        return;
+      }
+
+      // --- Emphasis ---
+      if (name === "Emphasis") {
+        const line = doc.lineAt(from);
+        decorations.push(DECO_EM.range(from, to));
+        if (!activeLines.has(line.number)) {
+          decorations.push(DECO_HIDE.range(from, from + 1));
+          decorations.push(DECO_HIDE.range(to - 1, to));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(from, from + 1));
+          decorations.push(DECO_SYNTAX_MARKER.range(to - 1, to));
+        }
+        return;
+      }
+
+      // --- Strikethrough ---
+      if (name === "Strikethrough") {
+        const line = doc.lineAt(from);
+        decorations.push(DECO_STRIKE.range(from, to));
+        if (!activeLines.has(line.number)) {
+          decorations.push(DECO_HIDE.range(from, from + 2));
+          decorations.push(DECO_HIDE.range(to - 2, to));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(from, from + 2));
+          decorations.push(DECO_SYNTAX_MARKER.range(to - 2, to));
+        }
+        return;
+      }
+
+      // --- Inline Code ---
+      if (name === "InlineCode") {
+        inlineSkipRanges.push({ from, to });
+        const line = doc.lineAt(from);
+        decorations.push(DECO_INLINE_CODE.range(from, to));
+        if (!activeLines.has(line.number)) {
+          const text = doc.sliceString(from, to);
+          const tickMatch = /^`+/.exec(text);
+          const tickLen = tickMatch ? tickMatch[0].length : 1;
+          if (to - from > tickLen * 2) {
+            decorations.push(DECO_HIDE.range(from, from + tickLen));
+            decorations.push(DECO_HIDE.range(to - tickLen, to));
+          }
+        }
+        return false;
+      }
+
+      // --- Links ---
+      if (name === "Link") {
+        const line = doc.lineAt(from);
+        const raw = doc.sliceString(from, to);
+        const linkMatch = /^\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
+        if (linkMatch) {
+          const labelLen = linkMatch[1].length;
+          inlineSkipRanges.push({ from: from + 1 + labelLen, to });
+          decorations.push(DECO_LINK.range(from + 1, from + 1 + labelLen));
+          if (!activeLines.has(line.number)) {
+            decorations.push(DECO_HIDE.range(from, from + 1));
+            decorations.push(DECO_HIDE.range(from + 1 + labelLen, to));
+          }
+        }
+        return false;
+      }
+
+      // --- Autolinks ---
+      if (name === "URL") {
+        inlineSkipRanges.push({ from, to });
+        decorations.push(DECO_LINK.range(from, to));
+        return;
+      }
+
+      // --- Images (stay preview unless toggled to source mode via code button) ---
+      if (name === "Image") {
+        const line = doc.lineAt(from);
+        const raw = doc.sliceString(from, to);
+        const imgMatch = /^!\[([^\]]*)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
+        if (imgMatch) {
+          const inSourceMode = sourceModeLines.has(line.number) && activeLines.has(line.number);
+          if (!inSourceMode) {
+            replacedBlocks.push({ from, to });
+            decorations.push(
+              Decoration.replace({
+                widget: new ImageWidget(imgMatch[2], imgMatch[1], from, line.number),
+              }).range(from, to),
+            );
+          } else {
+            const targetImgH = sourceModeLines.get(line.number) ?? 0;
+            decorations.push(
+              Decoration.line({
+                class: "myedit-image-source-line",
+                attributes: targetImgH > 0 ? { style: `min-height: ${targetImgH}px` } : undefined,
+              }).range(line.from),
+            );
+          }
+        }
+        return false;
+      }
+    },
+  });
+
+  // 3. Standalone URLs -> Embed (YouTube, X, etc.) or GitHub Repo / Generic Link Card
+  if (features.embeds || features.linkCards)
+    for (let l = 1; l <= doc.lines; l++) {
+      if (rawSourceLines.has(l)) continue;
+      const line = doc.line(l);
+      if (replacedBlocks.length > 0 && isInsideReplaced(line.from, replacedBlocks)) {
+        continue;
+      }
+
+      const trimmed = line.text.trim();
+      if (
+        (trimmed.startsWith("https://") || trimmed.startsWith("http://")) &&
+        !/\s/.test(trimmed)
+      ) {
+        const embedInfo = features.embeds ? parseEmbedUrl(trimmed) : null;
+        if (!embedInfo && !features.linkCards) continue;
+        const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
+        if (!inSourceMode) {
+          replacedBlocks.push({ from: line.from, to: line.to });
+          decorations.push(
+            Decoration.replace({
+              widget: embedInfo
+                ? new EmbedWidget(trimmed, embedInfo, line.from, l)
+                : new LinkCardWidget(trimmed, line.from, l),
+              block: true,
+            }).range(line.from, line.to),
+          );
+        } else {
+          rawSourceLines.add(l);
+          const targetEmbedH = sourceModeLines.get(l) ?? 0;
+          decorations.push(
+            Decoration.line({
+              class: "myedit-embed-source-line",
+              attributes: targetEmbedH > 0 ? { style: `min-height: ${targetEmbedH}px` } : undefined,
+            }).range(line.from),
+          );
+        }
+      }
+    }
+
+  // 4. Fast-path scan for Inline Math ($...$) and Footnotes ([^1])
+  for (let l = 1; l <= doc.lines; l++) {
+    if (rawSourceLines.has(l)) continue;
+    const line = doc.line(l);
+    if (replacedBlocks.length > 0 && isInsideReplaced(line.from, replacedBlocks)) {
+      continue;
+    }
+
+    const text = line.text;
+    const hasDollar = features.math && text.includes("$");
+    const hasFootnote = text.includes("[^");
+    const hasWikilink = features.wikilink && text.includes("[[");
+    const hasHighlight = features.highlight && text.includes("==");
+    const hasSup = features.subSup && text.includes("^");
+    const hasSub = features.subSup && text.includes("~");
+    if (!hasDollar && !hasFootnote && !hasWikilink && !hasHighlight && !hasSup && !hasSub) {
+      continue;
+    }
+
+    const isActive = activeLines.has(l);
+
+    if (hasWikilink) {
+      const wikilinkConfig = state.facet(wikilinkConfigFacet);
+      WIKILINK_RE.lastIndex = 0;
+      let wm: RegExpExecArray | null;
+      while ((wm = WIKILINK_RE.exec(text)) !== null) {
+        const wFrom = line.from + wm.index;
+        const wTo = wFrom + wm[0].length;
+        if (overlapsAny(wFrom, wTo, inlineSkipRanges)) continue;
+        const target = wm[1].trim();
+        const alias = wm[2];
+        const exists = wikilinkConfig.resolve ? wikilinkConfig.resolve(target) : true;
+        const linkDeco = Decoration.mark({
+          class: exists ? "myedit-wikilink" : "myedit-wikilink myedit-wikilink-broken",
+          attributes: { "data-wikilink": target },
+        });
+        if (!isActive) {
+          if (alias !== undefined) {
+            const aliasStart = wFrom + 2 + wm[1].length + 1;
+            decorations.push(DECO_HIDE.range(wFrom, aliasStart));
+            decorations.push(linkDeco.range(aliasStart, wTo - 2));
+            decorations.push(DECO_HIDE.range(wTo - 2, wTo));
+          } else {
+            decorations.push(DECO_HIDE.range(wFrom, wFrom + 2));
+            decorations.push(linkDeco.range(wFrom + 2, wTo - 2));
+            decorations.push(DECO_HIDE.range(wTo - 2, wTo));
+          }
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(wFrom, wFrom + 2));
+          decorations.push(linkDeco.range(wFrom + 2, wTo - 2));
+          decorations.push(DECO_SYNTAX_MARKER.range(wTo - 2, wTo));
+        }
+      }
+    }
+
+    if (hasHighlight) {
+      HIGHLIGHT_RE.lastIndex = 0;
+      let hm: RegExpExecArray | null;
+      while ((hm = HIGHLIGHT_RE.exec(text)) !== null) {
+        const hFrom = line.from + hm.index;
+        const hTo = hFrom + hm[0].length;
+        if (overlapsAny(hFrom, hTo, inlineSkipRanges)) continue;
+        decorations.push(DECO_HIGHLIGHT.range(hFrom, hTo));
+        if (!isActive) {
+          decorations.push(DECO_HIDE.range(hFrom, hFrom + 2));
+          decorations.push(DECO_HIDE.range(hTo - 2, hTo));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(hFrom, hFrom + 2));
+          decorations.push(DECO_SYNTAX_MARKER.range(hTo - 2, hTo));
+        }
+      }
+    }
+
+    if (hasSup) {
+      SUP_RE.lastIndex = 0;
+      let sm: RegExpExecArray | null;
+      while ((sm = SUP_RE.exec(text)) !== null) {
+        const sFrom = line.from + sm.index;
+        const sTo = sFrom + sm[0].length;
+        if (overlapsAny(sFrom, sTo, inlineSkipRanges)) continue;
+        decorations.push(DECO_SUP.range(sFrom, sTo));
+        if (!isActive) {
+          decorations.push(DECO_HIDE.range(sFrom, sFrom + 1));
+          decorations.push(DECO_HIDE.range(sTo - 1, sTo));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(sFrom, sFrom + 1));
+          decorations.push(DECO_SYNTAX_MARKER.range(sTo - 1, sTo));
+        }
+      }
+    }
+
+    if (hasSub) {
+      SUB_RE.lastIndex = 0;
+      let bm: RegExpExecArray | null;
+      while ((bm = SUB_RE.exec(text)) !== null) {
+        const bFrom = line.from + bm.index;
+        const bTo = bFrom + bm[0].length;
+        if (overlapsAny(bFrom, bTo, inlineSkipRanges)) continue;
+        decorations.push(DECO_SUB.range(bFrom, bTo));
+        if (!isActive) {
+          decorations.push(DECO_HIDE.range(bFrom, bFrom + 1));
+          decorations.push(DECO_HIDE.range(bTo - 1, bTo));
+        } else {
+          decorations.push(DECO_SYNTAX_MARKER.range(bFrom, bFrom + 1));
+          decorations.push(DECO_SYNTAX_MARKER.range(bTo - 1, bTo));
+        }
+      }
+    }
+
+    if (hasFootnote) {
+      if (FOOTNOTE_DEF_RE.test(text)) {
+        decorations.push(DECO_FOOTNOTE_DEF_LINE.range(line.from));
+      }
+      FOOTNOTE_REF_RE.lastIndex = 0;
+      let fm: RegExpExecArray | null;
+      while ((fm = FOOTNOTE_REF_RE.exec(text)) !== null) {
+        const fFrom = line.from + fm.index;
+        const fTo = fFrom + fm[0].length;
+        if (overlapsAny(fFrom, fTo, inlineSkipRanges)) continue;
+        decorations.push(DECO_FOOTNOTE_REF.range(fFrom, fTo));
+      }
+    }
+
+    if (hasDollar) {
+      INLINE_MATH_RE.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = INLINE_MATH_RE.exec(text)) !== null) {
+        const mFrom = line.from + m.index;
+        const mTo = mFrom + m[0].length;
+        if (overlapsAny(mFrom, mTo, inlineSkipRanges)) continue;
+        if (!isActive) {
+          decorations.push(
+            Decoration.replace({
+              widget: new MathWidget(m[1], false, mFrom),
+            }).range(mFrom, mTo),
+          );
+        } else {
+          decorations.push(DECO_MATH_SOURCE.range(mFrom, mTo));
+          addRegexHighlights(decorations, mFrom, m[0], "tex");
+        }
+      }
+    }
+  }
+
+  return {
+    decorations: Decoration.set(decorations, true),
+    replacedBlocks,
+    activeLinesKey,
+    sourceModeLines,
+  };
+}
+
+export const livePreviewField = StateField.define<LivePreviewState>({
+  create(state) {
+    const { set, key } = getActiveLines(state);
+    return buildLivePreview(state, set, key, new Map());
+  },
+  update(prev, tr) {
+    let nextSourceMode = prev.sourceModeLines;
+    let sourceToggled = false;
+    for (const effect of tr.effects) {
+      if (effect.is(toggleSourceModeEffect)) {
+        nextSourceMode = new Map(nextSourceMode);
+        if (nextSourceMode.has(effect.value.line)) {
+          nextSourceMode.delete(effect.value.line);
+        } else {
+          nextSourceMode.set(effect.value.line, effect.value.height);
+        }
+        sourceToggled = true;
+      }
+    }
+
+    if (sourceToggled || tr.docChanged) {
+      const { set, key } = getActiveLines(tr.state);
+      return buildLivePreview(tr.state, set, key, nextSourceMode);
+    }
+    if (tr.selection) {
+      const { set, key } = getActiveLines(tr.state);
+      if (key === prev.activeLinesKey) {
+        return prev;
+      }
+      if (nextSourceMode.size > 0) {
+        const filtered = new Map<number, number>();
+        for (const [lineNum, h] of nextSourceMode) {
+          if (set.has(lineNum)) filtered.set(lineNum, h);
+        }
+        nextSourceMode = filtered;
+      }
+      return buildLivePreview(tr.state, set, key, nextSourceMode);
+    }
+    return prev;
+  },
+  provide: (field) => EditorView.decorations.from(field, (s) => s.decorations),
+});
+
+export const blockSelectionPlugin = ViewPlugin.fromClass(
+  class {
+    constructor(view: EditorView) {
+      this.sync(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.selectionSet || update.docChanged || update.viewportChanged) {
+        this.sync(update.view);
+      }
+    }
+    sync(view: EditorView) {
+      const { state } = view;
+      const { replacedBlocks } = state.field(livePreviewField);
+      const widgets = view.contentDOM.querySelectorAll<HTMLElement>("[data-myedit-widget]");
+      widgets.forEach((el) => {
+        let selected = false;
+        try {
+          const pos = view.posAtDOM(el);
+          for (let i = 0; i < replacedBlocks.length; i++) {
+            const b = replacedBlocks[i];
+            if (pos >= b.from && pos <= b.to) {
+              selected = isRangeSelected(state, b.from, b.to);
+              break;
+            }
+          }
+        } catch {
+          selected = false;
+        }
+        el.classList.toggle("myedit-block-selected", selected);
+      });
+    }
+  },
+);
+
+/**
+ * Backspace / Delete adjacent to a replaced widget block (Embed, LinkCard, Image, Table, Mermaid, Block Math)
+ * deletes the entire block cleanly in one keypress.
+ */
+export const replacedBlockDeleteKeymap = Prec.high(
+  keymap.of([
+    {
+      key: "ArrowLeft",
+      run(view) {
+        const { state } = view;
+        if (!state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head === block.to) {
+            view.dispatch({ selection: { anchor: block.from }, scrollIntoView: true });
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+    {
+      key: "ArrowRight",
+      run(view) {
+        const { state } = view;
+        if (!state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head === block.from) {
+            view.dispatch({ selection: { anchor: block.to }, scrollIntoView: true });
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+    {
+      key: "ArrowDown",
+      run(view) {
+        const { state } = view;
+        if (!state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        const currentLine = state.doc.lineAt(head);
+
+        // If currently on a replaced block's start/end, step to the line after it
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head >= block.from && head <= block.to) {
+            const endLine = state.doc.lineAt(block.to);
+            if (endLine.number < state.doc.lines) {
+              const afterLine = state.doc.line(endLine.number + 1);
+              view.dispatch({ selection: { anchor: afterLine.from }, scrollIntoView: true });
+              return true;
+            }
+            return false;
+          }
+        }
+
+        // If next line is a replaced block, land on its left side (block.from)
+        if (currentLine.number < state.doc.lines) {
+          const nextLine = state.doc.line(currentLine.number + 1);
+          for (let i = 0; i < replacedBlocks.length; i++) {
+            const block = replacedBlocks[i];
+            if (nextLine.from >= block.from && nextLine.from <= block.to) {
+              view.dispatch({ selection: { anchor: block.from }, scrollIntoView: true });
+              return true;
+            }
+          }
+        }
+        return false;
+      },
+    },
+    {
+      key: "ArrowUp",
+      run(view) {
+        const { state } = view;
+        if (!state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        const currentLine = state.doc.lineAt(head);
+
+        // If currently on a replaced block's start/end, step to the line before it
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head >= block.from && head <= block.to) {
+            const startLine = state.doc.lineAt(block.from);
+            if (startLine.number > 1) {
+              const beforeLine = state.doc.line(startLine.number - 1);
+              view.dispatch({ selection: { anchor: beforeLine.from }, scrollIntoView: true });
+              return true;
+            }
+            return false;
+          }
+        }
+
+        // If prev line is a replaced block, land on its left side (block.from)
+        if (currentLine.number > 1) {
+          const prevLine = state.doc.line(currentLine.number - 1);
+          for (let i = 0; i < replacedBlocks.length; i++) {
+            const block = replacedBlocks[i];
+            if (prevLine.from >= block.from && prevLine.from <= block.to) {
+              view.dispatch({ selection: { anchor: block.from }, scrollIntoView: true });
+              return true;
+            }
+          }
+        }
+        return false;
+      },
+    },
+    {
+      key: "Backspace",
+      run(view) {
+        const { state } = view;
+        if (state.readOnly || !state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head === block.to) {
+            view.dispatch({
+              changes: { from: block.from, to: block.to, insert: "" },
+              selection: { anchor: block.from },
+            });
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+    {
+      key: "Delete",
+      run(view) {
+        const { state } = view;
+        if (state.readOnly || !state.selection.main.empty) return false;
+        const head = state.selection.main.head;
+        const { replacedBlocks } = state.field(livePreviewField);
+        for (let i = 0; i < replacedBlocks.length; i++) {
+          const block = replacedBlocks[i];
+          if (head === block.from) {
+            view.dispatch({
+              changes: { from: block.from, to: block.to, insert: "" },
+              selection: { anchor: block.from },
+            });
+            return true;
+          }
+        }
+        return false;
+      },
+    },
+  ]),
+);

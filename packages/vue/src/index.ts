@@ -1,0 +1,116 @@
+import {
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type PropType,
+  type Ref,
+  type ShallowRef,
+} from "vue";
+import {
+  createMyEdit,
+  type CursorPosition,
+  type MyEdit,
+  type MyEditFeatures,
+  type MyEditOptions,
+  type MyEditTheme,
+  type WikiLinkOptions,
+} from "myedit";
+
+export function useMyEdit(
+  containerRef: Ref<HTMLElement | null>,
+  options: MyEditOptions = {},
+): ShallowRef<MyEdit | null> {
+  const editorRef = shallowRef<MyEdit | null>(null);
+
+  onMounted(() => {
+    const el = containerRef.value;
+    if (!el) return;
+    editorRef.value = createMyEdit(el, options);
+  });
+
+  onBeforeUnmount(() => {
+    editorRef.value?.destroy();
+    editorRef.value = null;
+  });
+
+  return editorRef;
+}
+
+export const MyEditEditor = defineComponent({
+  name: "MyEditEditor",
+  props: {
+    modelValue: {
+      type: String,
+      default: "",
+    },
+    theme: {
+      type: String as PropType<MyEditTheme>,
+      default: "auto",
+    },
+    placeholder: {
+      type: String,
+      default: undefined,
+    },
+    readOnly: {
+      type: Boolean,
+      default: false,
+    },
+    features: {
+      type: Object as PropType<MyEditFeatures>,
+      default: undefined,
+    },
+    wikilink: {
+      type: Object as PropType<WikiLinkOptions>,
+      default: undefined,
+    },
+  },
+  emits: {
+    "update:modelValue": (_value: string) => true,
+    cursorChange: (_pos: CursorPosition) => true,
+  },
+  setup(props, { emit, expose }) {
+    const containerRef = ref<HTMLElement | null>(null);
+    const editorRef = shallowRef<MyEdit | null>(null);
+
+    onMounted(() => {
+      const el = containerRef.value;
+      if (!el) return;
+      editorRef.value = createMyEdit(el, {
+        value: props.modelValue,
+        theme: props.theme,
+        placeholder: props.placeholder,
+        readOnly: props.readOnly,
+        features: props.features,
+        wikilink: props.wikilink,
+        onChange: (val) => emit("update:modelValue", val),
+        onCursorChange: (pos) => emit("cursorChange", pos),
+      });
+    });
+
+    onBeforeUnmount(() => {
+      editorRef.value?.destroy();
+      editorRef.value = null;
+    });
+
+    watch(
+      () => props.modelValue,
+      (val) => editorRef.value?.setValue(val),
+    );
+    watch(
+      () => props.theme,
+      (t) => editorRef.value?.setTheme(t),
+    );
+    watch(
+      () => props.readOnly,
+      (ro) => editorRef.value?.setReadOnly(ro),
+    );
+
+    expose({ editor: editorRef });
+
+    return () => h("div", { ref: containerRef });
+  },
+});

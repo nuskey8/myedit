@@ -1,0 +1,289 @@
+import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { EditorSelection, Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import { toggleSourceModeEffect } from "./source-toggle.ts";
+
+function toggleInlineWrap(view: EditorView, marker: string): boolean {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const len = marker.length;
+  const changes = state.changeByRange((range) => {
+    const { from, to } = range;
+    const before = state.doc.sliceString(Math.max(0, from - len), from);
+    const after = state.doc.sliceString(to, Math.min(state.doc.length, to + len));
+
+    if (before === marker && after === marker) {
+      return {
+        changes: [
+          { from: from - len, to: from, insert: "" },
+          { from: to, to: to + len, insert: "" },
+        ],
+        range: EditorSelection.range(from - len, to - len),
+      };
+    }
+
+    const selected = state.doc.sliceString(from, to);
+    return {
+      changes: { from, to, insert: `${marker}${selected}${marker}` },
+      range: EditorSelection.range(from + len, to + len),
+    };
+  });
+  view.dispatch(changes);
+  return true;
+}
+
+function insertLinkCommand(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const { from, to } = state.selection.main;
+  const selected = state.doc.sliceString(from, to);
+  if (selected) {
+    const insert = `[${selected}](url)`;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: EditorSelection.range(from + selected.length + 3, from + selected.length + 6),
+    });
+  } else {
+    view.dispatch({
+      changes: { from, to, insert: "[](url)" },
+      selection: EditorSelection.cursor(from + 1),
+    });
+  }
+  return true;
+}
+
+const TASK_LIST_RE = /^(\s*)([-*+])\s+\[([ xX])\]\s+(.*)$/;
+const BULLET_LIST_RE = /^(\s*)([-*+])\s+(.*)$/;
+const ORDERED_LIST_RE = /^(\s*)(\d+)\.\s+(.*)$/;
+
+function smartListEnter(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const sel = state.selection.main;
+  if (!sel.empty) return false;
+
+  const line = state.doc.lineAt(sel.head);
+  // Only trigger at end of line or after list prefix
+  const text = line.text;
+
+  const taskMatch = TASK_LIST_RE.exec(text);
+  if (taskMatch) {
+    const [, indent, bullet, , content] = taskMatch;
+    if (content.trim() === "") {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: "" },
+        selection: EditorSelection.cursor(line.from),
+      });
+      return true;
+    }
+    const nextPrefix = `\n${indent}${bullet} [ ] `;
+    view.dispatch({
+      changes: { from: sel.head, to: sel.head, insert: nextPrefix },
+      selection: EditorSelection.cursor(sel.head + nextPrefix.length),
+    });
+    return true;
+  }
+
+  const bulletMatch = BULLET_LIST_RE.exec(text);
+  if (bulletMatch) {
+    const [, indent, bullet, content] = bulletMatch;
+    if (content.trim() === "") {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: "" },
+        selection: EditorSelection.cursor(line.from),
+      });
+      return true;
+    }
+    const nextPrefix = `\n${indent}${bullet} `;
+    view.dispatch({
+      changes: { from: sel.head, to: sel.head, insert: nextPrefix },
+      selection: EditorSelection.cursor(sel.head + nextPrefix.length),
+    });
+    return true;
+  }
+
+  const orderedMatch = ORDERED_LIST_RE.exec(text);
+  if (orderedMatch) {
+    const [, indent, numStr, content] = orderedMatch;
+    if (content.trim() === "") {
+      view.dispatch({
+        changes: { from: line.from, to: line.to, insert: "" },
+        selection: EditorSelection.cursor(line.from),
+      });
+      return true;
+    }
+    const nextNum = Number(numStr) + 1;
+    const nextPrefix = `\n${indent}${nextNum}. `;
+    view.dispatch({
+      changes: { from: sel.head, to: sel.head, insert: nextPrefix },
+      selection: EditorSelection.cursor(sel.head + nextPrefix.length),
+    });
+    return true;
+  }
+
+  return false;
+}
+
+function smartListIndent(view: EditorView, outdent: boolean): boolean {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const sel = state.selection.main;
+  const line = state.doc.lineAt(sel.head);
+  const isList =
+    TASK_LIST_RE.test(line.text) ||
+    BULLET_LIST_RE.test(line.text) ||
+    ORDERED_LIST_RE.test(line.text);
+  if (!isList) return false;
+
+  if (outdent) {
+    const leading = /^ {1,2}|\t/.exec(line.text);
+    if (!leading) return true;
+    view.dispatch({
+      changes: { from: line.from, to: line.from + leading[0].length, insert: "" },
+    });
+    return true;
+  }
+
+  view.dispatch({
+    changes: { from: line.from, to: line.from, insert: "  " },
+  });
+  return true;
+}
+
+export const markdownCommandsKeymap = Prec.high(
+  keymap.of([
+    { key: "Mod-b", run: (v) => toggleInlineWrap(v, "**") },
+    { key: "Mod-i", run: (v) => toggleInlineWrap(v, "*") },
+    { key: "Mod-e", run: (v) => toggleInlineWrap(v, "`") },
+    { key: "Mod-Shift-s", run: (v) => toggleInlineWrap(v, "~~") },
+    { key: "Mod-Shift-h", run: (v) => toggleInlineWrap(v, "==") },
+    { key: "Mod-k", run: insertLinkCommand },
+    { key: "Enter", run: smartListEnter },
+    { key: "Tab", run: (v) => smartListIndent(v, false) },
+    { key: "Shift-Tab", run: (v) => smartListIndent(v, true) },
+  ]),
+);
+
+const WRAP_PAIRS: Record<string, string> = {
+  "*": "*",
+  _: "_",
+  "`": "`",
+  "~": "~",
+  "=": "=",
+  "(": ")",
+  "[": "]",
+  '"': '"',
+};
+
+/**
+ * Wraps selected text when typing a matching delimiter,
+ * and converts pasted URLs over selected text into `[text](url)`.
+ */
+export const smartEditHandlers = EditorView.domEventHandlers({
+  keydown(event, view) {
+    if (view.state.readOnly) return false;
+    if (event.metaKey || event.ctrlKey || event.altKey) return false;
+    const close = WRAP_PAIRS[event.key];
+    if (!close) return false;
+    const sel = view.state.selection.main;
+    if (sel.empty) return false;
+
+    event.preventDefault();
+    const selected = view.state.doc.sliceString(sel.from, sel.to);
+    view.dispatch({
+      changes: {
+        from: sel.from,
+        to: sel.to,
+        insert: `${event.key}${selected}${close}`,
+      },
+      selection: EditorSelection.range(sel.from + 1, sel.to + 1),
+    });
+    return true;
+  },
+  paste(event, view) {
+    if (view.state.readOnly) return false;
+    const sel = view.state.selection.main;
+    if (sel.empty) return false;
+    const pasted = event.clipboardData?.getData("text/plain")?.trim();
+    if (!pasted || !/^https?:\/\/\S+$/.test(pasted)) return false;
+
+    event.preventDefault();
+    const selected = view.state.doc.sliceString(sel.from, sel.to);
+    const insert = `[${selected}](${pasted})`;
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert },
+      selection: EditorSelection.cursor(sel.from + insert.length),
+    });
+    return true;
+  },
+});
+
+function makeSlashCommand(
+  label: string,
+  detail: string,
+  insert: string,
+  cursorOffset = insert.length,
+  enterSourceMode = false,
+): Completion {
+  return {
+    label,
+    detail,
+    apply(view, _completion, from, to) {
+      const anchor = from + cursorOffset;
+      const lineNumber = view.state.doc.lineAt(from).number;
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: EditorSelection.cursor(anchor),
+        effects: enterSourceMode
+          ? toggleSourceModeEffect.of({ line: lineNumber, pos: anchor, height: 0 })
+          : undefined,
+      });
+    },
+  };
+}
+
+const SLASH_COMMANDS: Completion[] = [
+  // Headings
+  makeSlashCommand("/h1", "Heading 1", "# "),
+  makeSlashCommand("/h2", "Heading 2", "## "),
+  makeSlashCommand("/h3", "Heading 3", "### "),
+  makeSlashCommand("/h4", "Heading 4", "#### "),
+  makeSlashCommand("/h5", "Heading 5", "##### "),
+  makeSlashCommand("/h6", "Heading 6", "###### "),
+  // Lists
+  makeSlashCommand("/bullet", "Bullet List", "- "),
+  makeSlashCommand("/number", "Ordered List", "1. "),
+  makeSlashCommand("/task", "Task List", "- [ ] "),
+  // Media & Blocks (cursor placed inside block)
+  makeSlashCommand("/image", "Image", "![]()", 4, true),
+  makeSlashCommand("/code", "Code Block", "```\n\n```", 4),
+  makeSlashCommand(
+    "/mermaid",
+    "Mermaid Diagram (Pele)",
+    "```mermaid\nflowchart LR\n    A --> B\n```",
+    11,
+    true,
+  ),
+  makeSlashCommand("/math", "Block Math (KaTeX)", "$$\n\n$$", 3, true),
+  makeSlashCommand("/table", "GFM Table", "| Col 1 | Col 2 |\n| --- | --- |\n|  |  |", 2),
+  // Quotes & GitHub Alerts
+  makeSlashCommand("/quote", "Blockquote", "> "),
+  makeSlashCommand("/note", "GitHub Note Alert", "> [!NOTE]\n> "),
+  makeSlashCommand("/tip", "GitHub Tip Alert", "> [!TIP]\n> "),
+  makeSlashCommand("/important", "GitHub Important Alert", "> [!IMPORTANT]\n> "),
+  makeSlashCommand("/warning", "GitHub Warning Alert", "> [!WARNING]\n> "),
+  makeSlashCommand("/caution", "GitHub Caution Alert", "> [!CAUTION]\n> "),
+  // Divider
+  makeSlashCommand("/hr", "Horizontal Rule", "---\n"),
+];
+
+export function slashCommandSource(context: CompletionContext): CompletionResult | null {
+  if (context.state.readOnly) return null;
+  const match = context.matchBefore(/(?:^|\s)\/[a-z0-9-]*$/i);
+  if (!match) return null;
+  const slashOffset = match.text.indexOf("/");
+  return {
+    from: match.from + slashOffset,
+    options: SLASH_COMMANDS,
+  };
+}

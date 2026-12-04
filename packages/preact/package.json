@@ -1,0 +1,49 @@
+{
+  "name": "@myedit/preact",
+  "version": "0.1.0",
+  "description": "Preact adapter for myedit Markdown Editor",
+  "keywords": [
+    "editor",
+    "markdown",
+    "myedit",
+    "preact"
+  ],
+  "homepage": "https://github.com/nuskey8/myedit#readme",
+  "bugs": {
+    "url": "https://github.com/nuskey8/myedit/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nuskey8/myedit.git",
+    "directory": "packages/preact"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack"
+  },
+  "devDependencies": {
+    "myedit": "workspace:*",
+    "preact": "^10.26.4"
+  },
+  "peerDependencies": {
+    "myedit": "^0.1.0",
+    "preact": ">=10"
+  }
+}

@@ -1,0 +1,206 @@
+# myedit
+
+A lightweight WYSIWYG Markdown editor library with an Obsidian-like live preview.
+
+myeditはObsidian-likeなLive Previewを備えた、軽量なMarkdownエディタライブラリです。CodeMirror 6をベースとしたフレームワーク非依存のコアと、React / Preact / Vue / Svelte向けのアダプタを提供しています。
+
+## 特徴
+
+- UIフレームワーク非依存
+  - React / Preact / Vue / Svelte対応のアダプタ
+- GitHub Flavored Markdown (GFM) 対応
+- Mermaid、数式のレンダリングに対応
+- インタラクティブなテーブルエディタ
+- 主要なサービスの埋め込み
+  - YouTube / X (Twitter) / Docswell / SlideShare / Speaker Deck / CodePen / CodeSandbox / Figma / Spotify / Vimeo / Loom
+- GitHubリポジトリのカード・汎用リンクカード
+- WikiLink記法、 `[[` による補完
+- スラッシュコマンド `/` による補完
+
+## パッケージ構成
+
+| パッケージ       | 説明                                    |
+| :--------------- | :-------------------------------------- |
+| `myedit`         | フレームワーク非依存のコアライブラリ    |
+| `@myedit/react`  | React 用コンポーネント & フック         |
+| `@myedit/preact` | Preact 用コンポーネント & フック        |
+| `@myedit/vue`    | Vue 3 用コンポーネント & コンポーザブル |
+| `@myedit/svelte` | Svelte 用アクション                     |
+
+## インストール
+
+```bash
+npm add myedit
+
+npm add @myedit/react
+npm add @myedit/preact
+npm add @myedit/vue
+npm add @myedit/svelte
+```
+
+## クイックスタート
+
+### Vanilla TypeScript
+
+```ts
+import { createMyEdit } from "myedit";
+import "myedit/styles.css";
+
+const editor = createMyEdit(document.getElementById("editor")!, {
+  value: "# Hello, myedit\n",
+  theme: "auto",
+  onChange: (markdown) => {
+    console.log(markdown);
+  },
+});
+
+// cleanup
+// editor.destroy();
+```
+
+### React
+
+```tsx
+import { MyEditEditor } from "@myedit/react";
+import "myedit/styles.css";
+
+export function App() {
+  return <MyEditEditor value="# Hello React" theme="light" onChange={(md) => console.log(md)} />;
+}
+```
+
+### Preact
+
+```tsx
+import { MyEditEditor } from "@myedit/preact";
+import "myedit/styles.css";
+
+export function App() {
+  return <MyEditEditor value="# Hello Preact" theme="light" onChange={(md) => console.log(md)} />;
+}
+```
+
+### Vue 3
+
+```vue
+<script setup lang="ts">
+import { ref } from "vue";
+import { MyEditEditor } from "@myedit/vue";
+import "myedit/styles.css";
+
+const content = ref("# Hello Vue");
+</script>
+
+<template>
+  <MyEditEditor v-model="content" theme="light" />
+</template>
+```
+
+### Svelte
+
+```svelte
+<script lang="ts">
+  import { myedit } from '@myedit/svelte';
+  import 'myedit/styles.css';
+
+  let value = '# Hello Svelte';
+</script>
+
+<div use:myedit={{ value, theme: 'light', onChange: (v) => (value = v) }}></div>
+```
+
+## API リファレンス
+
+### `createMyEdit(container, options?)`
+
+#### `MyEditOptions`
+
+| オプション       | 型                              | デフォルト    | 説明                                    |
+| :--------------- | :------------------------------ | :------------ | :-------------------------------------- |
+| `value`          | `string`                        | `''`          | Markdown テキスト                       |
+| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`      | カラーテーマ                            |
+| `placeholder`    | `string`                        | `undefined`   | 空のときに表示するプレースホルダ        |
+| `readOnly`       | `boolean`                       | `false`       | 読み取り専用モード                      |
+| `features`       | `MyEditFeatures`                | すべて `true` | 各記法・コマンド・機能の有効 / 無効設定 |
+| `wikilink`       | `WikiLinkOptions`               | `undefined`   | WikiLink の解決・補完・クリック設定     |
+| `onChange`       | `(value: string) => void`       | `undefined`   | ドキュメント変更時のコールバック        |
+| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`   | カーソル位置変更時のコールバック        |
+
+#### `MyEditFeatures`
+
+```ts
+interface MyEditFeatures {
+  mermaid?: boolean;
+  math?: boolean;
+  table?: boolean;
+  embeds?: boolean;
+  linkCards?: boolean;
+  wikilink?: boolean;
+  highlight?: boolean;
+  subSup?: boolean;
+  slashCommands?: boolean;
+  shortcuts?: boolean;
+  search?: boolean;
+}
+```
+
+#### `WikiLinkOptions`
+
+```ts
+interface WikiLinkOptions {
+  resolve?: (target: string) => boolean;
+  complete?: (query: string) => WikiLinkItem[] | Promise<WikiLinkItem[]>;
+  onClick?: (target: string) => void;
+}
+```
+
+#### `MyEdit`
+
+| メソッド                               | 説明                                                   |
+| :------------------------------------- | :----------------------------------------------------- |
+| `getValue(): string`                   | 現在の Markdown テキストを取得                         |
+| `setValue(value: string): void`        | Markdown テキストを設定                                |
+| `setTheme(theme: MyEditTheme): void`   | テーマを切替                                           |
+| `setReadOnly(readOnly: boolean): void` | 読み取り専用かどうかを切替                             |
+| `getCursorPosition(): CursorPosition`  | 現在のカーソル位置 (`line`, `column`, `offset`) を取得 |
+| `getSelection(): MyEditSelection`      | 現在の選択範囲 (`from`, `to`, `text`) を取得           |
+| `insertText(text: string): void`       | 現在のカーソル位置にテキストを挿入                     |
+| `focus(): void`                        | エディタにフォーカスを当てる                           |
+| `destroy(): void`                      | エディタを破棄し DOM・リスナーを解放                   |
+
+## ショートカット & スラッシュコマンド
+
+### キーボードショートカット
+
+| キー                                    | 動作                           |
+| :-------------------------------------- | :----------------------------- |
+| `Cmd/Ctrl + B`                          | 太字 (`**...**`)               |
+| `Cmd/Ctrl + I`                          | 斜体 (`*...*`)                 |
+| `Cmd/Ctrl + E`                          | インラインコード (`` `...` ``) |
+| `Cmd/Ctrl + Shift + S`                  | 取り消し線 (`~~...~~`)         |
+| `Cmd/Ctrl + Shift + H`                  | ハイライト (`==...==`)         |
+| `Cmd/Ctrl + K`                          | リンク (`[text](url)`)         |
+| `Cmd/Ctrl + F`                          | 検索・置換                     |
+| `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` | Undo / Redo                    |
+
+### スラッシュコマンド (`/`)
+
+`/h1`〜`/h6`, `/bullet`, `/number`, `/task`, `/image`, `/code`, `/mermaid`, `/math`, `/table`, `/quote`, `/note`, `/tip`, `/important`, `/warning`, `/caution`, `/hr`
+
+## テーマのカスタマイズ
+
+`.myedit-root` の CSS カスタムプロパティを上書きすることで、配色・フォント・最大幅をカスタマイズできます。
+
+```css
+.myedit-root {
+  --myedit-bg: #ffffff;
+  --myedit-fg: #1c1c1e;
+  --myedit-accent: #2563eb;
+  --myedit-link: #2563eb;
+  --myedit-max-width: 780px;
+}
+```
+
+## ライセンス
+
+myeditは[MIT License](LICENSE)の下で公開されています。

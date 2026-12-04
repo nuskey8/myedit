@@ -1,0 +1,48 @@
+import { createMyEdit, type MyEdit, type MyEditOptions } from "myedit";
+import type { ActionReturn } from "svelte/action";
+
+export interface MyEditActionOptions extends MyEditOptions {
+  /** Called once the MyEdit instance is created */
+  onReady?: (editor: MyEdit) => void;
+}
+
+/**
+ * Svelte action: `<div use:myedit={{ value, theme, onChange }} />`
+ */
+export function myedit(
+  node: HTMLElement,
+  initialOptions: MyEditActionOptions = {},
+): ActionReturn<MyEditActionOptions> {
+  let currentOptions = initialOptions;
+
+  const editor = createMyEdit(node, {
+    value: initialOptions.value,
+    theme: initialOptions.theme,
+    placeholder: initialOptions.placeholder,
+    readOnly: initialOptions.readOnly,
+    features: initialOptions.features,
+    wikilink: initialOptions.wikilink,
+    onChange: (val) => currentOptions.onChange?.(val),
+    onCursorChange: (pos) => currentOptions.onCursorChange?.(pos),
+  });
+
+  initialOptions.onReady?.(editor);
+
+  return {
+    update(nextOptions: MyEditActionOptions = {}) {
+      currentOptions = nextOptions;
+      if (nextOptions.value !== undefined) {
+        editor.setValue(nextOptions.value);
+      }
+      if (nextOptions.theme !== undefined) {
+        editor.setTheme(nextOptions.theme);
+      }
+      if (nextOptions.readOnly !== undefined) {
+        editor.setReadOnly(nextOptions.readOnly);
+      }
+    },
+    destroy() {
+      editor.destroy();
+    },
+  };
+}

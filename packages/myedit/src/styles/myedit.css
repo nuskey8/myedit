@@ -1,0 +1,1040 @@
+@import "katex/dist/katex.min.css";
+
+.myedit-root {
+  --myedit-bg: #ffffff;
+  --myedit-surface: #f7f7f8;
+  --myedit-surface-alt: #eff0f3;
+  --myedit-border: #e5e7eb;
+  --myedit-fg: #1c1c1e;
+  --myedit-muted: #6e7178;
+  --myedit-accent: #2563eb;
+  --myedit-link: #2563eb;
+  --myedit-selection: rgba(37, 99, 235, 0.14);
+  --myedit-active-line: transparent;
+  --myedit-danger: #dc2626;
+
+  --myedit-alert-note: #0969da;
+  --myedit-alert-tip: #1a7f37;
+  --myedit-alert-important: #8250df;
+  --myedit-alert-warning: #9a6700;
+  --myedit-alert-caution: #cf222e;
+
+  --myedit-code-bg: #f6f7f9;
+  --myedit-code-keyword: #c62828;
+  --myedit-code-function: #1d4ed8;
+  --myedit-code-string: #0f766e;
+  --myedit-code-type: #b45309;
+  --myedit-code-constant: #0369a1;
+  --myedit-code-operator: #4b5563;
+
+  --myedit-font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP",
+    sans-serif;
+  --myedit-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --myedit-font-size: 16px;
+  --myedit-line-height: 1.7;
+  --myedit-max-width: 780px;
+
+  /* Pele (Mermaid) theme variables */
+  --pele-bg: var(--myedit-bg);
+  --pele-fg: var(--myedit-fg);
+  --pele-muted: var(--myedit-muted);
+  --pele-line: var(--myedit-fg);
+  --pele-surface: var(--myedit-surface);
+  --pele-surface-alt: var(--myedit-surface-alt);
+  --pele-border: var(--myedit-border);
+  --pele-accent: var(--myedit-accent);
+  --pele-font: var(--myedit-font-sans);
+  --pele-radius: 6px;
+
+  width: 100%;
+  height: 100%;
+  background: var(--myedit-bg);
+  color: var(--myedit-fg);
+}
+
+.myedit-root[data-theme="dark"] {
+  --myedit-bg: #161618;
+  --myedit-surface: #1e1e21;
+  --myedit-surface-alt: #27272b;
+  --myedit-border: #2e2e33;
+  --myedit-fg: #ececef;
+  --myedit-muted: #8b8b94;
+  --myedit-accent: #60a5fa;
+  --myedit-link: #60a5fa;
+  --myedit-selection: rgba(96, 165, 250, 0.2);
+  --myedit-active-line: transparent;
+  --myedit-danger: #f87171;
+
+  --myedit-alert-note: #4493f8;
+  --myedit-alert-tip: #3fb950;
+  --myedit-alert-important: #ab7df8;
+  --myedit-alert-warning: #d29922;
+  --myedit-alert-caution: #f85149;
+
+  --myedit-code-bg: #1c1c1f;
+  --myedit-code-keyword: #f472b6;
+  --myedit-code-function: #60a5fa;
+  --myedit-code-string: #34d399;
+  --myedit-code-type: #fbbf24;
+  --myedit-code-constant: #fb923c;
+  --myedit-code-operator: #9ca3af;
+
+  --pele-bg: var(--myedit-bg);
+  --pele-fg: var(--myedit-fg);
+  --pele-muted: var(--myedit-muted);
+  --pele-line: var(--myedit-fg);
+  --pele-surface: var(--myedit-surface);
+  --pele-surface-alt: var(--myedit-surface-alt);
+  --pele-border: var(--myedit-border);
+  --pele-accent: var(--myedit-accent);
+}
+
+/* Headings — identical metrics in raw MD and preview modes to prevent shift */
+.myedit-heading {
+  font-weight: 700;
+  line-height: 1.35;
+}
+.myedit-h1 {
+  font-size: 1.9em;
+  border-bottom: 1px solid var(--myedit-border);
+  padding-bottom: 4px !important;
+}
+.myedit-h2 {
+  font-size: 1.5em;
+  border-bottom: 1px solid var(--myedit-border);
+  padding-bottom: 3px !important;
+}
+.myedit-h3 {
+  font-size: 1.25em;
+}
+.myedit-h4 {
+  font-size: 1.1em;
+}
+.myedit-h5 {
+  font-size: 1em;
+}
+.myedit-h6 {
+  font-size: 0.92em;
+  color: var(--myedit-muted);
+}
+
+/* Dimmed markdown syntax tokens when cursor is on the line */
+.myedit-syntax-marker {
+  color: var(--myedit-muted);
+  opacity: 0.65;
+  font-weight: 400;
+}
+
+/* Inline formatting */
+.myedit-strong {
+  font-weight: 700;
+}
+.myedit-em {
+  font-style: italic;
+}
+.myedit-strike {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+.myedit-inline-code {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.88em;
+  background: var(--myedit-code-bg);
+  border: 1px solid var(--myedit-border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+.myedit-link {
+  color: var(--myedit-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--myedit-link) 45%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.myedit-wikilink {
+  color: var(--myedit-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--myedit-link) 45%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.myedit-wikilink-broken {
+  color: var(--myedit-danger);
+  text-decoration-color: color-mix(in srgb, var(--myedit-danger) 45%, transparent);
+}
+
+/* Autocomplete tooltip (WikiLink completion) */
+.myedit-root .cm-tooltip-autocomplete {
+  background: var(--myedit-bg);
+  border: 1px solid var(--myedit-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  padding: 4px;
+  font-family: var(--myedit-font-sans);
+  font-size: 13px;
+}
+.myedit-root .cm-tooltip-autocomplete ul li {
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--myedit-fg);
+}
+.myedit-root .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--myedit-surface-alt);
+  color: var(--myedit-fg);
+}
+.myedit-root .cm-completionDetail {
+  color: var(--myedit-muted);
+  margin-left: 8px;
+  font-style: normal;
+}
+.myedit-highlight {
+  background: rgba(250, 204, 21, 0.32);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.myedit-root[data-theme="dark"] .myedit-highlight {
+  background: rgba(250, 204, 21, 0.22);
+}
+.myedit-sup {
+  vertical-align: super;
+  font-size: 0.78em;
+}
+.myedit-sub {
+  vertical-align: sub;
+  font-size: 0.78em;
+}
+
+/* Lists & Task Lists */
+.myedit-list-bullet,
+.myedit-list-marker-active {
+  display: inline-block;
+  width: 1ch;
+  text-align: center;
+  color: var(--myedit-muted);
+  font-weight: 700;
+}
+.myedit-task-checkbox {
+  vertical-align: middle;
+  margin: 0 6px 2px 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--myedit-accent);
+  cursor: pointer;
+}
+.myedit-task-done {
+  color: var(--myedit-muted);
+  text-decoration: line-through;
+}
+
+/* Blockquotes & GitHub Alerts */
+.myedit-blockquote {
+  border-left: 3px solid var(--myedit-border);
+  padding-left: 16px !important;
+  color: var(--myedit-muted);
+}
+.myedit-blockquote-active,
+.myedit-alert.myedit-blockquote-active {
+  padding-left: 0 !important;
+}
+.myedit-quote-marker {
+  display: inline-block;
+  width: 16px;
+  color: var(--myedit-muted) !important;
+  font-weight: 700;
+}
+.myedit-quote-marker * {
+  color: inherit !important;
+}
+.myedit-quote-marker-note {
+  color: var(--myedit-alert-note) !important;
+}
+.myedit-quote-marker-tip {
+  color: var(--myedit-alert-tip) !important;
+}
+.myedit-quote-marker-important {
+  color: var(--myedit-alert-important) !important;
+}
+.myedit-quote-marker-warning {
+  color: var(--myedit-alert-warning) !important;
+}
+.myedit-quote-marker-caution {
+  color: var(--myedit-alert-caution) !important;
+}
+
+.myedit-alert {
+  background: color-mix(in srgb, var(--myedit-fg) 3.5%, transparent);
+  color: var(--myedit-fg);
+  padding-left: 16px !important;
+  padding-right: 12px !important;
+}
+.myedit-alert-first {
+  border-top-right-radius: 6px;
+  padding-top: 6px !important;
+}
+.myedit-alert-last {
+  border-bottom-right-radius: 6px;
+  padding-bottom: 6px !important;
+}
+.myedit-alert-note {
+  border-left-color: var(--myedit-alert-note);
+}
+.myedit-alert-tip {
+  border-left-color: var(--myedit-alert-tip);
+}
+.myedit-alert-important {
+  border-left-color: var(--myedit-alert-important);
+}
+.myedit-alert-warning {
+  border-left-color: var(--myedit-alert-warning);
+}
+.myedit-alert-caution {
+  border-left-color: var(--myedit-alert-caution);
+}
+
+.myedit-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.92em;
+}
+.myedit-alert-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.myedit-alert-title-note {
+  color: var(--myedit-alert-note);
+}
+.myedit-alert-title-tip {
+  color: var(--myedit-alert-tip);
+}
+.myedit-alert-title-important {
+  color: var(--myedit-alert-important);
+}
+.myedit-alert-title-warning {
+  color: var(--myedit-alert-warning);
+}
+.myedit-alert-title-caution {
+  color: var(--myedit-alert-caution);
+}
+
+/* Code Blocks */
+.myedit-codeblock-line {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent);
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+.myedit-codeblock-begin {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+  padding-top: 0 !important;
+}
+.myedit-codeblock-end {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+  padding-bottom: 0 !important;
+}
+.myedit-codeblock-fence-hidden,
+.myedit-codeblock-fence-hidden * {
+  color: transparent !important;
+  user-select: none;
+}
+
+/* Source syntax highlighting for TeX, Mermaid, and GFM Table code mode */
+.myedit-hl-keyword {
+  color: var(--myedit-code-keyword);
+}
+.myedit-hl-operator {
+  color: var(--myedit-code-operator);
+}
+.myedit-hl-string {
+  color: var(--myedit-code-string);
+}
+.myedit-hl-constant {
+  color: var(--myedit-code-constant);
+}
+.myedit-hl-comment {
+  color: var(--myedit-muted);
+  font-style: italic;
+}
+
+/* Mermaid (Pele) */
+.myedit-mermaid-block {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0;
+  margin: 0;
+  background: transparent;
+  border: none;
+  overflow: visible;
+}
+.myedit-mermaid-block svg {
+  max-width: 100%;
+  height: auto;
+}
+.myedit-mermaid-error {
+  color: var(--myedit-danger);
+  font-family: var(--myedit-font-mono);
+  font-size: 0.85em;
+}
+
+/* KaTeX Math */
+.myedit-math-inline {
+  cursor: pointer;
+  padding: 0 2px;
+}
+.myedit-math-block {
+  display: block;
+  text-align: center;
+  padding: 12px 0;
+  margin: 0;
+  background: transparent;
+  overflow: visible;
+}
+.myedit-math-source {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.9em;
+}
+.myedit-math-source-line {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.9em;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent);
+  padding-left: 12px !important;
+}
+
+/* GFM Tables (TanStack Table interactive editor, minimal width + horizontal scroll) */
+.myedit-table-wrapper {
+  padding: 10px 0 14px 8px;
+  margin: 0 0 0 -8px;
+  width: fit-content;
+  max-width: calc(100% + 8px);
+  overflow-x: auto;
+}
+.myedit-table-layout {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
+  width: max-content;
+}
+.myedit-table-row-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+}
+.myedit-table-th,
+.myedit-table-td-first {
+  position: relative;
+}
+/* Notion-style minimal drag handles riding directly on the row/column border */
+.myedit-table-col-handle {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 22px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--myedit-bg);
+  border: 1px solid var(--myedit-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  opacity: 0;
+  z-index: 4;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+.myedit-table-row-handle {
+  position: absolute;
+  left: -6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--myedit-bg);
+  border: 1px solid var(--myedit-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  opacity: 0;
+  z-index: 4;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+.myedit-table-grip-h {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--myedit-muted);
+}
+.myedit-table-grip-v {
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--myedit-muted);
+}
+.myedit-table-th:hover .myedit-table-col-handle,
+.myedit-table-tr:hover .myedit-table-row-handle {
+  opacity: 1;
+}
+.myedit-table-col-handle:hover,
+.myedit-table-row-handle:hover {
+  background: var(--myedit-accent);
+  border-color: var(--myedit-accent);
+}
+.myedit-table-col-handle:hover .myedit-table-grip-h,
+.myedit-table-row-handle:hover .myedit-table-grip-v {
+  background: #ffffff;
+}
+/* Table edge bars styled as a subtle extension of the table border */
+.myedit-table-edge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--myedit-bg);
+  color: var(--myedit-muted);
+  font-size: 12px;
+  user-select: none;
+  opacity: 0;
+  transition:
+    opacity 0.14s ease,
+    background 0.14s ease,
+    color 0.14s ease;
+}
+.myedit-table-edge-bar:hover {
+  opacity: 1;
+  background: var(--myedit-surface);
+  color: var(--myedit-fg);
+}
+.myedit-table-edge-right {
+  width: 12px;
+  margin-left: -1px;
+  border: 1px dashed var(--myedit-border);
+  border-left: 1px solid var(--myedit-border);
+  border-radius: 0;
+  cursor: ew-resize;
+}
+.myedit-table-edge-bottom {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  height: 12px;
+  margin-top: -1px;
+  width: calc(100% - 11px);
+  border: 1px dashed var(--myedit-border);
+  border-top: 1px solid var(--myedit-border);
+  border-radius: 0;
+  cursor: ns-resize;
+  z-index: 4;
+}
+.myedit-table-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  opacity: 0.96;
+  pointer-events: none;
+  background: var(--myedit-bg);
+  outline: 2px solid var(--myedit-accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+.myedit-table-drag-ghost .myedit-table-col-handle.is-dragging,
+.myedit-table-drag-ghost .myedit-table-row-handle.is-dragging {
+  opacity: 1;
+  background: var(--myedit-accent);
+  border-color: var(--myedit-accent);
+}
+.myedit-table-drag-ghost .myedit-table-col-handle.is-dragging .myedit-table-grip-h,
+.myedit-table-drag-ghost .myedit-table-row-handle.is-dragging .myedit-table-grip-v {
+  background: #ffffff;
+}
+/* Between-row / between-column accent insertion lines */
+.myedit-table-drop-left {
+  box-shadow: inset 3px 0 0 var(--myedit-accent) !important;
+}
+.myedit-table-drop-right {
+  box-shadow: inset -3px 0 0 var(--myedit-accent) !important;
+}
+.myedit-table-drop-top > th,
+.myedit-table-drop-top > td {
+  box-shadow: inset 0 3px 0 var(--myedit-accent) !important;
+}
+.myedit-table-drop-bottom > th,
+.myedit-table-drop-bottom > td {
+  box-shadow: inset 0 -3px 0 var(--myedit-accent) !important;
+}
+/* Unified selection overlay rendered cleanly above all cell borders */
+.myedit-table-selection-box {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid var(--myedit-accent);
+  box-sizing: border-box;
+  z-index: 3;
+}
+.myedit-table-row-wrap:focus {
+  outline: none;
+}
+.myedit-table {
+  width: max-content;
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.myedit-table th,
+.myedit-table td {
+  border: 1px solid var(--myedit-border);
+  padding: 6px 12px;
+  min-width: 36px;
+  white-space: nowrap;
+  cursor: text;
+  user-select: none;
+}
+.myedit-table-cell-content {
+  display: inline-block;
+  min-width: 1ch;
+  min-height: 1.5em;
+  vertical-align: middle;
+}
+.myedit-table th {
+  background: var(--myedit-surface);
+  font-weight: 400;
+}
+.myedit-table tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--myedit-surface) 45%, transparent);
+}
+.myedit-table-cell-editing {
+  background: var(--myedit-code-bg) !important;
+}
+.myedit-table-input {
+  min-width: 4ch;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--myedit-fg);
+  font-family: var(--myedit-font-mono);
+  font-size: 0.9em;
+  padding: 0;
+  margin: 0;
+  user-select: text;
+}
+.myedit-table-source-line {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent);
+  padding-left: 10px !important;
+}
+
+/* Read-only mode */
+.myedit-root[data-readonly="true"] .myedit-task-checkbox {
+  pointer-events: none;
+  opacity: 0.7;
+  cursor: default;
+}
+.myedit-root[data-readonly="true"] .myedit-table-col-handle,
+.myedit-root[data-readonly="true"] .myedit-table-row-handle,
+.myedit-root[data-readonly="true"] .myedit-table-edge-bar {
+  display: none;
+}
+.myedit-root[data-readonly="true"] .myedit-table th,
+.myedit-root[data-readonly="true"] .myedit-table td {
+  cursor: default;
+}
+
+/* Horizontal Rule */
+.myedit-hr-wrapper {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.myedit-hr {
+  border: none;
+  border-top: 2px solid var(--myedit-border);
+  margin: 8px 0;
+}
+
+/* Images */
+.myedit-image-wrapper {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 6px 0;
+  margin: 0;
+}
+.myedit-image {
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 6px;
+  border: 1px solid var(--myedit-border);
+}
+.myedit-image-source-line,
+.myedit-embed-source-line {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.88em;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent);
+  border-radius: 6px;
+  padding: 10px 14px !important;
+  box-sizing: border-box;
+}
+
+/* Embeds (YouTube, X, Docswell, SlideShare, etc.) */
+.myedit-embed-block {
+  padding: 4px 0;
+  margin: 0;
+}
+.myedit-embed-frame-wrap {
+  position: relative;
+  width: 100%;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.myedit-embed-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  display: block;
+}
+.myedit-root.is-dragging .myedit-embed-iframe {
+  pointer-events: none;
+}
+
+/* GitHub Repo Card (GitHub Pinned Repo style) */
+.myedit-gh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--myedit-border);
+  border-radius: 8px;
+  background: var(--myedit-bg);
+  text-decoration: none;
+  color: var(--myedit-fg);
+  transition: border-color 0.15s ease;
+}
+.myedit-gh-card:hover {
+  border-color: var(--myedit-link);
+}
+.myedit-gh-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.myedit-gh-octicon {
+  width: 16px;
+  height: 16px;
+  color: var(--myedit-muted);
+  flex-shrink: 0;
+}
+.myedit-gh-card-name {
+  font-size: 0.95em;
+  font-weight: 600;
+  color: var(--myedit-link);
+}
+.myedit-gh-card-desc {
+  font-size: 0.86em;
+  color: var(--myedit-muted);
+  line-height: 1.5;
+}
+.myedit-gh-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 0.8em;
+  color: var(--myedit-muted);
+}
+.myedit-gh-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.myedit-gh-lang-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.myedit-gh-meta-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Generic Link Card (matching GitHub Repo Card style) */
+.myedit-linkcard-block {
+  padding: 4px 0;
+  margin: 0;
+  user-select: none;
+}
+.myedit-linkcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--myedit-border);
+  border-radius: 8px;
+  background: var(--myedit-bg);
+  text-decoration: none;
+  color: var(--myedit-fg);
+  transition: border-color 0.15s ease;
+}
+.myedit-linkcard:hover {
+  border-color: var(--myedit-link);
+}
+.myedit-linkcard-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.myedit-linkcard-favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.myedit-linkcard-title {
+  font-size: 0.95em;
+  font-weight: 600;
+  color: var(--myedit-link);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.myedit-linkcard-url {
+  font-size: 0.84em;
+  color: var(--myedit-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Block Selection Highlight (Embed, Table, Image, Math, Mermaid, LinkCard) */
+.myedit-block-selected {
+  background: var(--myedit-selection) !important;
+  border-radius: 8px;
+}
+.myedit-table-wrapper.myedit-block-selected {
+  background: transparent !important;
+}
+.myedit-table-wrapper.myedit-block-selected .myedit-table {
+  background: var(--myedit-selection) !important;
+}
+.myedit-table-wrapper.myedit-block-selected .myedit-table th,
+.myedit-table-wrapper.myedit-block-selected .myedit-table td {
+  background: transparent !important;
+}
+.myedit-linkcard-block.myedit-block-selected {
+  background: transparent !important;
+}
+.myedit-linkcard-block.myedit-block-selected .myedit-gh-card,
+.myedit-linkcard-block.myedit-block-selected .myedit-linkcard {
+  background: var(--myedit-selection) !important;
+}
+.myedit-embed-block.myedit-block-selected {
+  background: transparent !important;
+}
+.myedit-embed-block.myedit-block-selected .myedit-embed-frame-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--myedit-selection);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* Floating Code Toggle Button (outside top-right of block) */
+.myedit-hover-block {
+  position: relative;
+  overflow: visible !important;
+}
+.myedit-code-toggle-btn {
+  position: absolute;
+  top: 4px;
+  right: -30px;
+  z-index: 5;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.14s ease,
+    color 0.14s ease,
+    background 0.14s ease;
+}
+.myedit-hover-block:hover .myedit-code-toggle-btn,
+.myedit-hover-block:focus-within .myedit-code-toggle-btn {
+  opacity: 1;
+}
+.myedit-code-toggle-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-code-toggle-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Search & Replace Panel (minimal design matching myedit theme) */
+.myedit-search-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 20px;
+  background: var(--myedit-bg);
+  border-bottom: 1px solid var(--myedit-border);
+  font-family: var(--myedit-font-sans);
+}
+.myedit-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: var(--myedit-max-width);
+  width: 100%;
+  margin: 0 auto;
+}
+.myedit-search-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--myedit-surface);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px 2px 10px;
+  transition:
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+.myedit-search-input-wrap:focus-within {
+  background: var(--myedit-bg);
+  border-color: var(--myedit-border);
+}
+.myedit-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--myedit-fg);
+  font-family: var(--myedit-font-sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+  padding: 2px 0;
+}
+.myedit-search-input::placeholder {
+  color: var(--myedit-muted);
+}
+.myedit-search-opt-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  font-family: var(--myedit-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-search-opt-word {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.myedit-search-opt-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-search-opt-btn.is-active {
+  color: var(--myedit-accent);
+  background: color-mix(in srgb, var(--myedit-accent) 12%, transparent);
+}
+.myedit-search-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.myedit-search-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--myedit-border);
+  margin: 0 4px;
+}
+.myedit-search-icon-btn,
+.myedit-search-text-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  height: 28px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-search-icon-btn {
+  width: 28px;
+}
+.myedit-search-text-btn {
+  padding: 0 8px;
+  font-family: var(--myedit-font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.myedit-search-icon-btn:hover,
+.myedit-search-text-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-search-icon-btn.is-active {
+  color: var(--myedit-accent);
+}
+.myedit-search-count {
+  font-family: var(--myedit-font-sans);
+  font-size: 12px;
+  color: var(--myedit-muted);
+  min-width: 34px;
+  text-align: center;
+}
+.myedit-search-close {
+  margin-left: 2px;
+}
+
+/* Footnotes */
+.myedit-footnote-ref {
+  font-size: 0.78em;
+  vertical-align: super;
+  color: var(--myedit-accent);
+  font-weight: 600;
+}
+.myedit-footnote-def {
+  font-size: 0.88em;
+  color: var(--myedit-muted);
+}

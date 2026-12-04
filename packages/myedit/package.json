@@ -1,0 +1,68 @@
+{
+  "name": "myedit",
+  "version": "0.1.0",
+  "description": "Obsidian-like Live Preview Markdown Editor library",
+  "keywords": [
+    "codemirror",
+    "editor",
+    "gfm",
+    "katex",
+    "live-preview",
+    "markdown",
+    "mermaid",
+    "obsidian",
+    "pele"
+  ],
+  "homepage": "https://github.com/nuskey8/myedit#readme",
+  "bugs": {
+    "url": "https://github.com/nuskey8/myedit/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nuskey8/myedit.git",
+    "directory": "packages/myedit"
+  },
+  "files": [
+    "dist",
+    "src/styles",
+    "src/assets"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./styles.css": "./src/styles/myedit.css"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.8.1",
+    "@codemirror/lang-markdown": "^6.3.2",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/language-data": "^6.5.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.5",
+    "@lezer/common": "^1.2.3",
+    "@lezer/highlight": "^1.2.1",
+    "@lezer/markdown": "^1.4.2",
+    "@tanstack/table-core": "^8.21.2",
+    "katex": "^0.16.21",
+    "pele": "^1.13.0"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.7"
+  }
+}
