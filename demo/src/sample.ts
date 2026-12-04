@@ -18,8 +18,8 @@ export const SAMPLE_MARKDOWN = `# Heading 1
 ## Lists
 
 - Unordered item 1
-  - Nested item 1-1
-  - Nested item 1-2
+    - Nested item 1-1
+    - Nested item 1-2
 - Unordered item 2
 
 1. Ordered item 1

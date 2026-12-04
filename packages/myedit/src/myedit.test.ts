@@ -268,6 +268,62 @@ describe("commands & readOnly guards", () => {
     expect(ro.getState().doc.toString()).toBe("hello");
   });
 
+  test("markdownCommandsKeymap resets ordered list numbers and renumbers following items on Tab and Shift-Tab", () => {
+    const bindings = EditorState.create({ extensions: [markdownCommandsKeymap] })
+      .facet(keymap)
+      .flat();
+    const tab = bindings.find((b) => b.key === "Tab")?.run;
+    const shiftTab = bindings.find((b) => b.key === "Shift-Tab")?.run;
+    expect(tab).toBeDefined();
+    expect(shiftTab).toBeDefined();
+
+    // Indent "2. foo" in 1..3 list -> becomes "    1. foo" and renumbers "3. foo" to "2. foo"
+    const indentDoc = "1. goo\n2. foo\n3. foo";
+    const indentView = createMockView(
+      EditorState.create({
+        doc: indentDoc,
+        selection: EditorSelection.cursor("1. goo\n2. foo".length),
+      }),
+    );
+    expect(tab!(indentView.view)).toBe(true);
+    expect(indentView.getState().doc.toString()).toBe("1. goo\n    1. foo\n2. foo");
+
+    // Indent "3. " under an existing nested item "    1. Sub" -> continues as "    2. "
+    const nestedDoc = "1. First\n    1. Sub\n3. ";
+    const nestedView = createMockView(
+      EditorState.create({
+        doc: nestedDoc,
+        selection: EditorSelection.cursor(nestedDoc.length),
+      }),
+    );
+    expect(tab!(nestedView.view)).toBe(true);
+    expect(nestedView.getState().doc.toString()).toBe("1. First\n    1. Sub\n    2. ");
+
+    // Outdent "    1. foo" with following sibling "    2. bar" and outer "2. baz"
+    const outdentDoc = "1. goo\n    1. foo\n    2. bar\n2. baz";
+    const outdentView = createMockView(
+      EditorState.create({
+        doc: outdentDoc,
+        selection: EditorSelection.cursor("1. goo\n    1. foo".length),
+      }),
+    );
+    expect(shiftTab!(outdentView.view)).toBe(true);
+    expect(outdentView.getState().doc.toString()).toBe("1. goo\n2. foo\n    1. bar\n3. baz");
+
+    // Bullet list indent uses 4 spaces
+    const bulletDoc = "- item";
+    const bulletView = createMockView(
+      EditorState.create({
+        doc: bulletDoc,
+        selection: EditorSelection.cursor(bulletDoc.length),
+      }),
+    );
+    expect(tab!(bulletView.view)).toBe(true);
+    expect(bulletView.getState().doc.toString()).toBe("    - item");
+    expect(shiftTab!(bulletView.view)).toBe(true);
+    expect(bulletView.getState().doc.toString()).toBe("- item");
+  });
+
   test("replacedBlockDeleteKeymap does not delete blocks when readOnly", () => {
     const bindings = EditorState.create({ extensions: [replacedBlockDeleteKeymap] })
       .facet(keymap)

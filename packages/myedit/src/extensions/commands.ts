@@ -55,6 +55,92 @@ function insertLinkCommand(view: EditorView): boolean {
 const TASK_LIST_RE = /^(\s*)([-*+])\s+\[([ xX])\]\s+(.*)$/;
 const BULLET_LIST_RE = /^(\s*)([-*+])\s+(.*)$/;
 const ORDERED_LIST_RE = /^(\s*)(\d+)\.\s+(.*)$/;
+const LIST_INDENT = "    ";
+const LIST_OUTDENT_RE = /^ {1,4}|\t/;
+
+function findListStartLine(doc: EditorView["state"]["doc"], lineNumber: number): number {
+  let start = lineNumber;
+  while (start > 1) {
+    const prevText = doc.line(start - 1).text;
+    if (
+      !ORDERED_LIST_RE.test(prevText) &&
+      !BULLET_LIST_RE.test(prevText) &&
+      !TASK_LIST_RE.test(prevText)
+    ) {
+      break;
+    }
+    start--;
+  }
+  return start;
+}
+
+function buildOrderedListChanges(
+  doc: EditorView["state"]["doc"],
+  targetLineNumber: number,
+  targetNewIndent: string,
+): {
+  changes: Array<{ from: number; to: number; insert: string }>;
+  targetNewNumStr: string;
+} {
+  const startLine = findListStartLine(doc, targetLineNumber);
+  const counters = new Map<number, number>();
+  const changes: Array<{ from: number; to: number; insert: string }> = [];
+  let targetNewNumStr = "1";
+
+  const clearDeeperCounters = (indentLen: number): void => {
+    for (const key of counters.keys()) {
+      if (key > indentLen) counters.delete(key);
+    }
+  };
+
+  for (let l = startLine; l <= doc.lines; l++) {
+    const docLine = doc.line(l);
+    const ord = ORDERED_LIST_RE.exec(docLine.text);
+    if (ord) {
+      const oldIndent = ord[1];
+      const oldNumStr = ord[2];
+      const effectiveIndent = l === targetLineNumber ? targetNewIndent : oldIndent;
+      const indentLen = effectiveIndent.length;
+      clearDeeperCounters(indentLen);
+
+      if (l < targetLineNumber) {
+        counters.set(indentLen, Number(oldNumStr));
+        continue;
+      }
+
+      const nextNum = (counters.get(indentLen) ?? 0) + 1;
+      counters.set(indentLen, nextNum);
+      const nextNumStr = String(nextNum);
+      if (l === targetLineNumber) {
+        targetNewNumStr = nextNumStr;
+        changes.push({
+          from: docLine.from,
+          to: docLine.from + oldIndent.length + oldNumStr.length,
+          insert: `${effectiveIndent}${nextNumStr}`,
+        });
+      } else if (oldNumStr !== nextNumStr) {
+        changes.push({
+          from: docLine.from + oldIndent.length,
+          to: docLine.from + oldIndent.length + oldNumStr.length,
+          insert: nextNumStr,
+        });
+      }
+      continue;
+    }
+
+    const bullet = BULLET_LIST_RE.exec(docLine.text) ?? TASK_LIST_RE.exec(docLine.text);
+    if (bullet) {
+      const indentLen = bullet[1].length;
+      clearDeeperCounters(indentLen);
+      counters.delete(indentLen);
+      continue;
+    }
+
+    if (l >= targetLineNumber) break;
+  }
+
+  return { changes, targetNewNumStr };
+}
 
 function smartListEnter(view: EditorView): boolean {
   const { state } = view;
@@ -114,8 +200,33 @@ function smartListEnter(view: EditorView): boolean {
     }
     const nextNum = Number(numStr) + 1;
     const nextPrefix = `\n${indent}${nextNum}. `;
+    const changes: Array<{ from: number; to: number; insert: string }> = [
+      { from: sel.head, to: sel.head, insert: nextPrefix },
+    ];
+    let expected = nextNum + 1;
+    for (let l = line.number + 1; l <= state.doc.lines; l++) {
+      const nextLine = state.doc.line(l);
+      const nextOrd = ORDERED_LIST_RE.exec(nextLine.text);
+      if (nextOrd) {
+        if (nextOrd[1].length < indent.length) break;
+        if (nextOrd[1].length > indent.length) continue;
+        const expectedStr = String(expected);
+        if (nextOrd[2] !== expectedStr) {
+          changes.push({
+            from: nextLine.from + nextOrd[1].length,
+            to: nextLine.from + nextOrd[1].length + nextOrd[2].length,
+            insert: expectedStr,
+          });
+        }
+        expected++;
+      } else if (BULLET_LIST_RE.test(nextLine.text) || TASK_LIST_RE.test(nextLine.text)) {
+        continue;
+      } else {
+        break;
+      }
+    }
     view.dispatch({
-      changes: { from: sel.head, to: sel.head, insert: nextPrefix },
+      changes,
       selection: EditorSelection.cursor(sel.head + nextPrefix.length),
     });
     return true;
@@ -129,14 +240,38 @@ function smartListIndent(view: EditorView, outdent: boolean): boolean {
   if (state.readOnly) return false;
   const sel = state.selection.main;
   const line = state.doc.lineAt(sel.head);
+  const orderedMatch = ORDERED_LIST_RE.exec(line.text);
   const isList =
-    TASK_LIST_RE.test(line.text) ||
-    BULLET_LIST_RE.test(line.text) ||
-    ORDERED_LIST_RE.test(line.text);
+    orderedMatch !== null || TASK_LIST_RE.test(line.text) || BULLET_LIST_RE.test(line.text);
   if (!isList) return false;
 
+  if (orderedMatch) {
+    const [, indent, numStr] = orderedMatch;
+    let nextIndent = `${indent}${LIST_INDENT}`;
+    if (outdent) {
+      const leading = LIST_OUTDENT_RE.exec(line.text);
+      if (!leading) return true;
+      nextIndent = indent.slice(leading[0].length);
+    }
+    const { changes, targetNewNumStr } = buildOrderedListChanges(
+      state.doc,
+      line.number,
+      nextIndent,
+    );
+    const oldPrefixLen = indent.length + numStr.length;
+    const newPrefixLen = nextIndent.length + targetNewNumStr.length;
+    const delta = newPrefixLen - oldPrefixLen;
+    const nextHead =
+      sel.head <= line.from + oldPrefixLen ? line.from + newPrefixLen : sel.head + delta;
+    view.dispatch({
+      changes,
+      selection: EditorSelection.cursor(nextHead),
+    });
+    return true;
+  }
+
   if (outdent) {
-    const leading = /^ {1,2}|\t/.exec(line.text);
+    const leading = LIST_OUTDENT_RE.exec(line.text);
     if (!leading) return true;
     view.dispatch({
       changes: { from: line.from, to: line.from + leading[0].length, insert: "" },
@@ -145,7 +280,7 @@ function smartListIndent(view: EditorView, outdent: boolean): boolean {
   }
 
   view.dispatch({
-    changes: { from: line.from, to: line.from, insert: "  " },
+    changes: { from: line.from, to: line.from, insert: LIST_INDENT },
   });
   return true;
 }
