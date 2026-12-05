@@ -6,6 +6,7 @@ import {
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { languages } from "@codemirror/language-data";
 import { search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
@@ -81,6 +82,7 @@ export class MyEdit {
     });
 
     const features = options.features ?? {};
+    const enableFrontmatter = features.frontmatter ?? true;
     const enableSlashCommands = features.slashCommands ?? true;
     const enableShortcuts = features.shortcuts ?? true;
     const enableSearch = features.search ?? true;
@@ -143,11 +145,14 @@ export class MyEdit {
         ...historyKeymap,
         indentWithTab,
       ]),
-      markdown({
-        base: markdownLanguage,
-        codeLanguages: languages,
-        extensions: [GFM],
-      }),
+      (() => {
+        const mdSupport = markdown({
+          base: markdownLanguage,
+          codeLanguages: languages,
+          extensions: [GFM],
+        });
+        return enableFrontmatter ? yamlFrontmatter({ content: mdSupport }) : mdSupport;
+      })(),
       featuresConfigFacet.of(features),
       wikilinkConfigFacet.of(wikilinkOptions),
       completionExtension,

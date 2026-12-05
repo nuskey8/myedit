@@ -1,4 +1,15 @@
-export const SAMPLE_MARKDOWN = `# Heading 1
+export const SAMPLE_MARKDOWN = `---
+title: MyEdit Demo
+date: 2026-12-06
+tags:
+  - markdown
+  - obsidian
+  - codemirror
+draft: false
+rating: 5
+---
+
+# Heading 1
 ## Heading 2
 ### Heading 3
 #### Heading 4

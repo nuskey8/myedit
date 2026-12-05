@@ -1,6 +1,8 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
 import { EditorSelection, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { detectYamlFrontmatter } from "../widgets/frontmatter.ts";
+import { featuresConfigFacet } from "./live-preview.ts";
 import { toggleSourceModeEffect } from "./source-toggle.ts";
 
 function toggleInlineWrap(view: EditorView, marker: string): boolean {
@@ -412,13 +414,26 @@ const SLASH_COMMANDS: Completion[] = [
   makeSlashCommand("/hr", "Horizontal Rule", "---\n"),
 ];
 
+const FRONTMATTER_SLASH_COMMAND = makeSlashCommand(
+  "/frontmatter",
+  "YAML Frontmatter",
+  "---\ntitle: \n---\n",
+  11,
+  true,
+);
+
 export function slashCommandSource(context: CompletionContext): CompletionResult | null {
   if (context.state.readOnly) return null;
   const match = context.matchBefore(/(?:^|\s)\/[a-z0-9-]*$/i);
   if (!match) return null;
   const slashOffset = match.text.indexOf("/");
+  const line = context.state.doc.lineAt(context.pos);
+  const canInsertFrontmatter =
+    line.number === 1 &&
+    context.state.facet(featuresConfigFacet).frontmatter &&
+    !detectYamlFrontmatter(context.state.doc);
   return {
     from: match.from + slashOffset,
-    options: SLASH_COMMANDS,
+    options: canInsertFrontmatter ? [FRONTMATTER_SLASH_COMMAND, ...SLASH_COMMANDS] : SLASH_COMMANDS,
   };
 }

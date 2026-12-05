@@ -26,6 +26,11 @@ import triangleAlertSvg from "../assets/icons/lucide/triangle-alert.svg";
 import type { AlertType, MyEditFeatures, WikiLinkOptions } from "../types.ts";
 import { CheckboxWidget } from "../widgets/checkbox.ts";
 import { EmbedWidget, parseEmbedUrl } from "../widgets/embed.ts";
+import {
+  addYamlSourceHighlights,
+  detectYamlFrontmatter,
+  FrontmatterWidget,
+} from "../widgets/frontmatter.ts";
 import { HrWidget } from "../widgets/hr.ts";
 import { ImageWidget } from "../widgets/image.ts";
 import { LinkCardWidget } from "../widgets/link-card.ts";
@@ -83,6 +88,7 @@ export const featuresConfigFacet = Facet.define<MyEditFeatures, Required<MyEditF
   combine: (values) => {
     const merged = values[values.length - 1] ?? {};
     return {
+      frontmatter: merged.frontmatter ?? true,
       mermaid: merged.mermaid ?? true,
       math: merged.math ?? true,
       table: merged.table ?? true,
@@ -118,6 +124,13 @@ const DECO_TASK_DONE_LINE = Decoration.line({ class: "myedit-task-done" });
 const DECO_FENCE_HIDDEN = Decoration.mark({ class: "myedit-codeblock-fence-hidden" });
 const DECO_MATH_SOURCE_LINE = Decoration.line({ class: "myedit-math-source-line" });
 const DECO_TABLE_SOURCE_LINE = Decoration.line({ class: "myedit-table-source-line" });
+const DECO_FM_SOURCE_LINE = Decoration.line({ class: "myedit-frontmatter-source-line" });
+const DECO_FM_SOURCE_BEGIN = Decoration.line({
+  class: "myedit-frontmatter-source-line myedit-frontmatter-begin",
+});
+const DECO_FM_SOURCE_END = Decoration.line({
+  class: "myedit-frontmatter-source-line myedit-frontmatter-end",
+});
 const DECO_HL_KEYWORD = Decoration.mark({ class: "myedit-hl-keyword" });
 const DECO_HL_OPERATOR = Decoration.mark({ class: "myedit-hl-operator" });
 const DECO_HL_STRING = Decoration.mark({ class: "myedit-hl-string" });
@@ -205,6 +218,7 @@ interface LivePreviewState {
   activeLinesKey: string;
   activeInlineKey: string;
   sourceModeLines: Map<number, number>;
+  sourceModeBlocks: Map<number, number>;
 }
 
 function getActiveInlineKey(state: EditorState, inlineTokens: RangeSpan[]): string {
@@ -311,9 +325,54 @@ function buildLivePreview(
   const inlineSkipRanges: RangeSpan[] = [];
   const fencedCodeRanges: RangeSpan[] = [];
   const rawSourceLines = new Set<number>();
+  const sourceModeBlocks = new Map<number, number>();
   const doc = state.doc;
   const features = state.facet(featuresConfigFacet);
   const tree = syntaxTree(state);
+
+  // 0. YAML Frontmatter (must start at line 1 with `---` and close with `---`)
+  const frontmatter = features.frontmatter ? detectYamlFrontmatter(doc) : null;
+  if (frontmatter) {
+    const inSourceMode =
+      sourceModeLines.has(1) && isRangeActive(state, frontmatter.from, frontmatter.to);
+    if (!inSourceMode) {
+      replacedBlocks.push({ from: frontmatter.from, to: frontmatter.to });
+      decorations.push(
+        Decoration.replace({
+          widget: new FrontmatterWidget(
+            frontmatter.fullText,
+            frontmatter.bodyText,
+            frontmatter.from,
+            frontmatter.to,
+            state.readOnly,
+          ),
+          block: true,
+        }).range(frontmatter.from, frontmatter.to),
+      );
+    } else {
+      sourceModeBlocks.set(1, frontmatter.endLine);
+      const hasLezerFrontmatter = tree.topNode.firstChild?.name === "Frontmatter";
+      for (let fl = 1; fl <= frontmatter.endLine; fl++) {
+        rawSourceLines.add(fl);
+        const fLine = doc.line(fl);
+        const lineDeco =
+          fl === 1
+            ? DECO_FM_SOURCE_BEGIN
+            : fl === frontmatter.endLine
+              ? DECO_FM_SOURCE_END
+              : DECO_FM_SOURCE_LINE;
+        decorations.push(lineDeco.range(fLine.from));
+        if (!hasLezerFrontmatter) {
+          addYamlSourceHighlights(
+            decorations,
+            fLine.from,
+            fLine.text,
+            fl === 1 || fl === frontmatter.endLine,
+          );
+        }
+      }
+    }
+  }
 
   // 1. Fast line-by-line scan for Block Math ($$ ... $$) without doc.toString()
   let mathStartLine = -1;
@@ -329,7 +388,8 @@ function buildLivePreview(
     });
 
     let fencedCursor = 0;
-    for (let l = 1; l <= doc.lines; l++) {
+    const mathScanStartLine = frontmatter ? frontmatter.endLine + 1 : 1;
+    for (let l = mathScanStartLine; l <= doc.lines; l++) {
       const line = doc.line(l);
       if (line.to - line.from < 2) continue;
       if (fencedCodeRanges.length > 0) {
@@ -363,6 +423,7 @@ function buildLivePreview(
               }).range(from, to),
             );
           } else {
+            sourceModeBlocks.set(mathStartLine, l);
             for (let ml = mathStartLine; ml <= l; ml++) {
               rawSourceLines.add(ml);
               const mLine = doc.line(ml);
@@ -382,6 +443,12 @@ function buildLivePreview(
   tree.iterate({
     enter(node) {
       const { from, to, name } = node;
+      if (name === "Document") return;
+      if (name === "Frontmatter") return false;
+      if (frontmatter && from <= frontmatter.to) {
+        if (to <= frontmatter.to) return false;
+        return;
+      }
       if (mathBlockCount > 0) {
         while (mathBlockCursor < mathBlockCount && replacedBlocks[mathBlockCursor].to < from) {
           mathBlockCursor++;
@@ -423,6 +490,10 @@ function buildLivePreview(
           return false;
         }
 
+        if (mermaidInSourceMode) {
+          sourceModeBlocks.set(startLine.number, endLine.number);
+        }
+
         for (let l = startLine.number; l <= endLine.number; l++) {
           rawSourceLines.add(l);
           const line = doc.line(l);
@@ -460,6 +531,7 @@ function buildLivePreview(
           );
           return false;
         }
+        sourceModeBlocks.set(startLine, endLine);
         for (let l = startLine; l <= endLine; l++) {
           rawSourceLines.add(l);
           const tLine = doc.line(l);
@@ -509,6 +581,7 @@ function buildLivePreview(
         const alertMatch = ALERT_HEADER_RE.exec(firstLineText);
         const alertType = alertMatch ? (alertMatch[1].toLowerCase() as AlertType) : null;
 
+        sourceModeBlocks.set(startLine, endLine);
         for (let l = startLine; l <= endLine; l++) {
           const line = doc.line(l);
           const isActive = activeLines.has(l);
@@ -934,6 +1007,7 @@ function buildLivePreview(
     activeLinesKey,
     activeInlineKey: getActiveInlineKey(state, inlineTokens),
     sourceModeLines,
+    sourceModeBlocks,
   };
 }
 
@@ -1035,7 +1109,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
       }
     }
 
-    if (sourceToggled || tr.docChanged) {
+    if (sourceToggled || tr.docChanged || tr.startState.readOnly !== tr.state.readOnly) {
       const { set, key } = getActiveLines(tr.state);
       return buildLivePreview(tr.state, set, key, nextSourceMode);
     }
@@ -1050,7 +1124,15 @@ export const livePreviewField = StateField.define<LivePreviewState>({
       if (nextSourceMode.size > 0) {
         const filtered = new Map<number, number>();
         for (const [lineNum, h] of nextSourceMode) {
-          if (set.has(lineNum)) filtered.set(lineNum, h);
+          const endLine = prev.sourceModeBlocks.get(lineNum) ?? lineNum;
+          let anyActive = false;
+          for (const activeLine of set) {
+            if (activeLine >= lineNum && activeLine <= endLine) {
+              anyActive = true;
+              break;
+            }
+          }
+          if (anyActive) filtered.set(lineNum, h);
         }
         nextSourceMode = filtered;
       }

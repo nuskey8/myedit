@@ -51,9 +51,11 @@
   height: 100%;
   background: var(--myedit-bg);
   color: var(--myedit-fg);
+  color-scheme: light;
 }
 
 .myedit-root[data-theme="dark"] {
+  color-scheme: dark;
   --myedit-bg: #161618;
   --myedit-surface: #1e1e21;
   --myedit-surface-alt: #27272b;
@@ -1076,4 +1078,583 @@
 .myedit-footnote-def {
   font-size: 0.88em;
   color: var(--myedit-muted);
+}
+
+/* YAML Frontmatter (codeblock-like subtle background matching myedit UI) */
+.myedit-frontmatter-card {
+  margin: 0 0 16px 0;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent);
+  border-radius: 6px;
+  font-family: var(--myedit-font-sans);
+  font-size: 0.88em;
+  line-height: 1.5;
+  color: var(--myedit-fg);
+}
+.myedit-frontmatter-card:focus {
+  outline: none;
+}
+.myedit-frontmatter-card.myedit-block-selected {
+  background: var(--myedit-selection) !important;
+  border-radius: 6px;
+}
+.myedit-fm-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  color: var(--myedit-muted);
+  font-size: 0.92em;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.12s ease;
+}
+.myedit-fm-summary::-webkit-details-marker {
+  display: none;
+}
+.myedit-fm-summary:hover {
+  color: var(--myedit-fg);
+}
+.myedit-fm-summary:focus-visible {
+  outline: none;
+  color: var(--myedit-fg);
+}
+.myedit-fm-chevron {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  transition: transform 0.14s ease;
+}
+.myedit-fm-chevron svg {
+  width: 14px;
+  height: 14px;
+}
+.myedit-frontmatter-card:not([open]) .myedit-fm-chevron {
+  transform: rotate(-90deg);
+}
+.myedit-fm-body {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.myedit-fm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.myedit-fm-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 165px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  transition: background 0.12s ease;
+}
+.myedit-fm-row:hover,
+.myedit-fm-row:focus-within {
+  background: color-mix(in srgb, var(--myedit-fg) 3.5%, transparent);
+}
+.myedit-fm-key-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.myedit-fm-type-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-fm-type-btn:not(:disabled):hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-type-btn:disabled {
+  cursor: default;
+}
+.myedit-fm-type-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.myedit-fm-type-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 25;
+  min-width: 132px;
+  padding: 4px;
+  background: var(--myedit-bg);
+  border: 1px solid var(--myedit-border);
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.myedit-fm-type-option {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-fg);
+  font-family: inherit;
+  font-size: 0.92em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  text-align: left;
+}
+.myedit-fm-type-option:hover {
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-type-option.is-active {
+  color: var(--myedit-accent);
+  font-weight: 600;
+}
+.myedit-fm-type-opt-icon {
+  display: inline-flex;
+  color: var(--myedit-muted);
+}
+.myedit-fm-type-option.is-active .myedit-fm-type-opt-icon {
+  color: var(--myedit-accent);
+}
+.myedit-fm-type-opt-icon svg {
+  width: 13px;
+  height: 13px;
+}
+.myedit-fm-key-input,
+.myedit-fm-input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.96em;
+  line-height: 1.5;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.myedit-fm-key-input {
+  color: var(--myedit-muted);
+  font-weight: 500;
+}
+.myedit-fm-key-input:focus:not([readonly]) {
+  color: var(--myedit-fg);
+}
+.myedit-fm-input {
+  color: var(--myedit-fg);
+}
+.myedit-fm-input::placeholder {
+  color: var(--myedit-muted);
+  opacity: 0.6;
+}
+.myedit-fm-input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.myedit-fm-input[type="number"]::-webkit-inner-spin-button,
+.myedit-fm-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.myedit-fm-value-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.myedit-fm-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 3px 4px;
+  accent-color: var(--myedit-accent);
+  cursor: pointer;
+}
+.myedit-fm-checkbox:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.myedit-fm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 24px;
+  padding: 1px 2px;
+}
+.myedit-fm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--myedit-surface-alt);
+  border: 1px solid var(--myedit-border);
+  color: var(--myedit-fg);
+  font-size: 0.88em;
+  line-height: 1.45;
+  max-width: 100%;
+}
+.myedit-fm-pill-tag {
+  background: color-mix(in srgb, var(--myedit-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--myedit-accent) 26%, transparent);
+  color: var(--myedit-accent);
+}
+.myedit-fm-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.myedit-fm-pill-remove {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.myedit-fm-pill-remove:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-pill-remove svg {
+  width: 11px;
+  height: 11px;
+}
+.myedit-fm-pill-input {
+  flex: 1;
+  min-width: 56px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--myedit-fg);
+  font-family: inherit;
+  font-size: 0.92em;
+  line-height: 1.5;
+  padding: 1px 4px;
+}
+.myedit-fm-pill-input::placeholder {
+  color: var(--myedit-muted);
+  opacity: 0.6;
+}
+.myedit-fm-ext-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--myedit-muted);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.myedit-fm-ext-link:hover {
+  color: var(--myedit-link);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-ext-link svg {
+  width: 13px;
+  height: 13px;
+}
+.myedit-fm-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+.myedit-fm-date-input {
+  font-variant-numeric: tabular-nums;
+}
+.myedit-fm-date-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-fm-date-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-date-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.myedit-fm-calendar {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  width: 224px;
+  padding: 8px;
+  background: var(--myedit-bg);
+  border: 1px solid var(--myedit-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-family: var(--myedit-font-sans);
+  user-select: none;
+}
+.myedit-fm-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.myedit-fm-cal-nav-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.myedit-fm-cal-nav-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-cal-nav-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.myedit-fm-cal-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--myedit-fg);
+}
+.myedit-fm-cal-weekdays,
+.myedit-fm-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.myedit-fm-cal-weekdays {
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--myedit-muted);
+  text-align: center;
+}
+.myedit-fm-cal-day {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-fg);
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  height: 26px;
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.myedit-fm-cal-day:hover {
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-cal-day.is-other-month {
+  color: var(--myedit-muted);
+  opacity: 0.5;
+}
+.myedit-fm-cal-day.is-today {
+  box-shadow: inset 0 0 0 1px var(--myedit-border);
+  font-weight: 600;
+}
+.myedit-fm-cal-day.is-selected {
+  background: var(--myedit-accent);
+  color: var(--myedit-bg);
+  font-weight: 600;
+}
+.myedit-fm-cal-day.is-selected:hover {
+  background: var(--myedit-accent);
+}
+.myedit-fm-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--myedit-border);
+}
+.myedit-fm-cal-action {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.myedit-fm-cal-action:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-complex-badge {
+  appearance: none;
+  border: 1px solid var(--myedit-border);
+  background: var(--myedit-surface);
+  color: var(--myedit-muted);
+  font-family: var(--myedit-font-mono);
+  font-size: 0.85em;
+  padding: 1px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.myedit-fm-complex-badge:hover {
+  color: var(--myedit-fg);
+  border-color: var(--myedit-muted);
+}
+.myedit-fm-row-delete {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.12s ease,
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-fm-row:hover .myedit-fm-row-delete,
+.myedit-fm-row:focus-within .myedit-fm-row-delete {
+  opacity: 1;
+}
+.myedit-fm-row-delete:hover {
+  color: var(--myedit-danger);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-row-delete svg {
+  width: 13px;
+  height: 13px;
+}
+.myedit-fm-footer {
+  padding: 2px 4px 0;
+}
+.myedit-fm-add-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--myedit-muted);
+  font-family: inherit;
+  font-size: 0.88em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background 0.12s ease;
+}
+.myedit-fm-add-btn:hover {
+  color: var(--myedit-fg);
+  background: var(--myedit-surface-alt);
+}
+.myedit-fm-add-btn svg {
+  width: 12px;
+  height: 12px;
+}
+.myedit-fm-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--myedit-danger) 10%, transparent);
+  color: var(--myedit-danger);
+  font-size: 0.92em;
+}
+.myedit-fm-edit-yaml-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--myedit-danger) 35%, transparent);
+  background: var(--myedit-bg);
+  color: var(--myedit-fg);
+  font-family: inherit;
+  font-size: 0.9em;
+  padding: 2px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.myedit-fm-edit-yaml-btn:hover {
+  background: var(--myedit-surface-alt);
+}
+.myedit-frontmatter-source-line {
+  font-family: var(--myedit-font-mono);
+  font-size: 0.88em;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent) border-box;
+}
+.myedit-frontmatter-begin {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+.myedit-frontmatter-end {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
 }
