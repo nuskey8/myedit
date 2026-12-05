@@ -1,6 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { render } from "pele";
-import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 const MAX_CACHE_SIZE = 128;
 const mermaidCache = new Map<string, { svg?: string; error?: string }>();
@@ -63,7 +63,7 @@ export class MermaidWidget extends WidgetType {
     return wrapper;
   }
 
-  override ignoreEvent(): boolean {
-    return true;
+  override ignoreEvent(event: Event): boolean {
+    return shouldIgnoreWidgetEvent(event);
   }
 }

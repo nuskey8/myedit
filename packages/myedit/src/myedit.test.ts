@@ -155,12 +155,13 @@ describe("livePreviewField & featuresConfigFacet", () => {
     livePreviewField,
   ];
 
-  test("tracks replaced blocks for math, mermaid, tables, and embeds", () => {
+  test("tracks replaced blocks and atomicRanges for math, mermaid, tables, and embeds", () => {
     const doc = ["# Title", "", "$$", "x = 1", "$$", "", "https://viteplus.dev/"].join("\n");
 
     const state = EditorState.create({ doc, extensions: baseExtensions });
     const lp = state.field(livePreviewField);
     expect(lp.replacedBlocks.length).toBe(2);
+    expect(lp.atomicRanges.size).toBe(2);
   });
 
   test("ignores $$ block math inside fenced code blocks", () => {

@@ -8,6 +8,11 @@ export const toggleSourceModeEffect = StateEffect.define<{
   height: number;
 }>();
 
+export function shouldIgnoreWidgetEvent(event: Event): boolean {
+  const target = event.target as HTMLElement | null;
+  return Boolean(target?.closest("button, a, input, iframe"));
+}
+
 export function createCodeToggleButton(
   view: EditorView,
   lineNumber: number,

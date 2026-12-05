@@ -2,7 +2,7 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import OCTICON_FORK_SVG from "../assets/icons/octicons/repo-forked.svg";
 import OCTICON_REPO_SVG from "../assets/icons/octicons/repo.svg";
 import OCTICON_STAR_SVG from "../assets/icons/octicons/star.svg";
-import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 interface GitHubRepoData {
   fullName: string;
@@ -166,6 +166,7 @@ export class LinkCardWidget extends WidgetType {
       card.href = this.url;
       card.target = "_blank";
       card.rel = "noopener noreferrer";
+      card.draggable = false;
 
       const header = document.createElement("div");
       header.className = "myedit-gh-card-header";
@@ -228,6 +229,7 @@ export class LinkCardWidget extends WidgetType {
     anchor.href = this.url;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
+    anchor.draggable = false;
 
     const { title, hostname } = deriveTitleFromUrl(this.url);
 
@@ -261,7 +263,7 @@ export class LinkCardWidget extends WidgetType {
     return wrapper;
   }
 
-  override ignoreEvent(): boolean {
-    return true;
+  override ignoreEvent(event: Event): boolean {
+    return shouldIgnoreWidgetEvent(event);
   }
 }

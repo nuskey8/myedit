@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 export interface EmbedInfo {
   provider: string;
@@ -305,7 +305,7 @@ export class EmbedWidget extends WidgetType {
     embedDestroyCallbacks.delete(dom);
   }
 
-  override ignoreEvent(): boolean {
-    return true;
+  override ignoreEvent(event: Event): boolean {
+    return shouldIgnoreWidgetEvent(event);
   }
 }

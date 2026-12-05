@@ -1,5 +1,5 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 export class ImageWidget extends WidgetType {
   constructor(
@@ -37,7 +37,7 @@ export class ImageWidget extends WidgetType {
     return wrapper;
   }
 
-  override ignoreEvent(): boolean {
-    return true;
+  override ignoreEvent(event: Event): boolean {
+    return shouldIgnoreWidgetEvent(event);
   }
 }

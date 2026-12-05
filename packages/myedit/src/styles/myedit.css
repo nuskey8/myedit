@@ -873,7 +873,7 @@
 .myedit-linkcard-block.myedit-block-selected .myedit-linkcard {
   background: var(--myedit-selection) !important;
 }
-.myedit-embed-block.myedit-block-selected {
+.myedit-embed-block.myedit-block-selected:has(.myedit-embed-frame-wrap) {
   background: transparent !important;
 }
 .myedit-embed-block.myedit-block-selected .myedit-embed-frame-wrap::after {

@@ -5,6 +5,8 @@ import {
   Facet,
   Prec,
   type Range,
+  RangeSet,
+  RangeValue,
   StateField,
 } from "@codemirror/state";
 import {
@@ -193,8 +195,11 @@ export interface RangeSpan {
   to: number;
 }
 
+const ATOMIC_MARKER = new (class extends RangeValue {})();
+
 interface LivePreviewState {
   decorations: DecorationSet;
+  atomicRanges: RangeSet<RangeValue>;
   replacedBlocks: RangeSpan[];
   activeLinesKey: string;
   sourceModeLines: Map<number, number>;
@@ -825,6 +830,10 @@ function buildLivePreview(
 
   return {
     decorations: Decoration.set(decorations, true),
+    atomicRanges: RangeSet.of(
+      replacedBlocks.map((b) => ATOMIC_MARKER.range(b.from, b.to)),
+      true,
+    ),
     replacedBlocks,
     activeLinesKey,
     sourceModeLines,
@@ -843,6 +852,27 @@ export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view
   let startSel = view.state.selection;
   let dragged = false;
 
+  const findWidgetBlockAtCoords = (x: number, y: number): RangeSpan | null => {
+    const { replacedBlocks } = view.state.field(livePreviewField);
+    if (replacedBlocks.length === 0) return null;
+    const widgets = view.contentDOM.querySelectorAll<HTMLElement>("[data-myedit-widget]");
+    for (const el of widgets) {
+      const rect = el.getBoundingClientRect();
+      if (y >= rect.top && y <= rect.bottom && x >= rect.left && x <= rect.right) {
+        try {
+          const pos = view.posAtDOM(el);
+          for (let i = 0; i < replacedBlocks.length; i++) {
+            const b = replacedBlocks[i];
+            if (pos >= b.from && pos <= b.to) return b;
+          }
+        } catch {
+          // ignore detached DOM
+        }
+      }
+    }
+    return null;
+  };
+
   return {
     update(update) {
       if (update.docChanged) {
@@ -857,9 +887,21 @@ export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view
       if (!dragged && Math.hypot(curEvent.clientX - startX, curEvent.clientY - startY) >= 5) {
         dragged = true;
       }
-      const cur = dragged
+      let cur = dragged
         ? view.posAndSideAtCoords({ x: curEvent.clientX, y: curEvent.clientY }, false)
         : start;
+
+      if (dragged) {
+        const hoveredBlock = findWidgetBlockAtCoords(curEvent.clientX, curEvent.clientY);
+        if (hoveredBlock) {
+          if (start.pos >= hoveredBlock.to) {
+            cur = { pos: hoveredBlock.from, assoc: 1 };
+          } else if (start.pos <= hoveredBlock.from) {
+            cur = { pos: hoveredBlock.to, assoc: -1 };
+          }
+        }
+      }
+
       const range =
         start.pos === cur.pos
           ? EditorSelection.cursor(cur.pos, cur.assoc)
@@ -916,7 +958,10 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     }
     return prev;
   },
-  provide: (field) => EditorView.decorations.from(field, (s) => s.decorations),
+  provide: (field) => [
+    EditorView.decorations.from(field, (s) => s.decorations),
+    EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
+  ],
 });
 
 export const blockSelectionPlugin = ViewPlugin.fromClass(

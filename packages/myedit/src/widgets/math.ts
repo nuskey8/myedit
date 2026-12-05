@@ -1,6 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import katex from "katex";
-import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 const MAX_CACHE_SIZE = 256;
 const katexCache = new Map<string, string>();
@@ -70,7 +70,7 @@ export class MathWidget extends WidgetType {
     return el;
   }
 
-  override ignoreEvent(): boolean {
-    return this.displayMode;
+  override ignoreEvent(event: Event): boolean {
+    return this.displayMode ? shouldIgnoreWidgetEvent(event) : false;
   }
 }
