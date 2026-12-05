@@ -2,6 +2,8 @@
 
 A lightweight WYSIWYG Markdown editor library with an Obsidian-like live preview.
 
+[English](README.md) | 日本語
+
 myeditはObsidian-likeなLive Previewを備えた、軽量なMarkdownエディタライブラリです。CodeMirror 6をベースとしたフレームワーク非依存のコアと、React / Preact / Vue / Svelte向けのアダプタを提供しています。
 
 ## 特徴
@@ -19,13 +21,13 @@ myeditはObsidian-likeなLive Previewを備えた、軽量なMarkdownエディ�
 
 ## パッケージ構成
 
-| パッケージ       | 説明                                    |
-| :--------------- | :-------------------------------------- |
-| `myedit`         | フレームワーク非依存のコアライブラリ    |
-| `@myedit/react`  | React 用コンポーネント & フック         |
-| `@myedit/preact` | Preact 用コンポーネント & フック        |
-| `@myedit/vue`    | Vue 3 用コンポーネント & コンポーザブル |
-| `@myedit/svelte` | Svelte 用アクション                     |
+| パッケージ       | npm                                                                                                 | 説明                                    |
+| :--------------- | :-------------------------------------------------------------------------------------------------- | :-------------------------------------- |
+| `myedit`         | [![npm](https://img.shields.io/npm/v/myedit)](https://www.npmjs.com/package/myedit)                 | フレームワーク非依存のコアライブラリ    |
+| `@myedit/react`  | [![npm](https://img.shields.io/npm/v/@myedit/react)](https://www.npmjs.com/package/@myedit/react)   | React 用コンポーネント & フック         |
+| `@myedit/preact` | [![npm](https://img.shields.io/npm/v/@myedit/preact)](https://www.npmjs.com/package/@myedit/preact) | Preact 用コンポーネント & フック        |
+| `@myedit/vue`    | [![npm](https://img.shields.io/npm/v/@myedit/vue)](https://www.npmjs.com/package/@myedit/vue)       | Vue 3 用コンポーネント & コンポーザブル |
+| `@myedit/svelte` | [![npm](https://img.shields.io/npm/v/@myedit/svelte)](https://www.npmjs.com/package/@myedit/svelte) | Svelte 用アクション                     |
 
 ## インストール
 
@@ -65,7 +67,13 @@ import { MyEditEditor } from "@myedit/react";
 import "myedit/styles.css";
 
 export function App() {
-  return <MyEditEditor value="# Hello React" theme="light" onChange={(md) => console.log(md)} />;
+  return (
+    <MyEditEditor
+      value="# Hello React"
+      theme="light"
+      onChange={(md) => console.log(md)}
+    />
+  );
 }
 ```
 
@@ -76,7 +84,13 @@ import { MyEditEditor } from "@myedit/preact";
 import "myedit/styles.css";
 
 export function App() {
-  return <MyEditEditor value="# Hello Preact" theme="light" onChange={(md) => console.log(md)} />;
+  return (
+    <MyEditEditor
+      value="# Hello Preact"
+      theme="light"
+      onChange={(md) => console.log(md)}
+    />
+  );
 }
 ```
 
