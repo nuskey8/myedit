@@ -424,7 +424,11 @@
 }
 .myedit-math-source {
   font-family: var(--myedit-font-mono);
-  font-size: 0.9em;
+  font-size: 0.88em;
+  background: var(--myedit-code-bg);
+  border: 1px solid var(--myedit-border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
 }
 .myedit-math-source-line {
   font-family: var(--myedit-font-mono);
