@@ -201,8 +201,38 @@ interface LivePreviewState {
   decorations: DecorationSet;
   atomicRanges: RangeSet<RangeValue>;
   replacedBlocks: RangeSpan[];
+  inlineTokens: RangeSpan[];
   activeLinesKey: string;
+  activeInlineKey: string;
   sourceModeLines: Map<number, number>;
+}
+
+function getActiveInlineKey(state: EditorState, inlineTokens: RangeSpan[]): string {
+  if (inlineTokens.length === 0) return "";
+  let key = "";
+  for (const range of state.selection.ranges) {
+    // Binary search for first token with to >= range.from (tokens are sorted by from)
+    let lo = 0;
+    let hi = inlineTokens.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (inlineTokens[mid].from <= range.to) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    // Scan backwards from lo - 1 while tokens could overlap range.from
+    for (let i = lo - 1; i >= 0; i--) {
+      const tok = inlineTokens[i];
+      if (tok.to >= range.from) {
+        key += `${tok.from}-${tok.to},`;
+      } else if (tok.from < range.from - 512) {
+        break;
+      }
+    }
+  }
+  return key;
 }
 
 function getActiveLines(state: EditorState): { set: Set<number>; key: string } {
@@ -277,6 +307,7 @@ function buildLivePreview(
 ): LivePreviewState {
   const decorations: Range<Decoration>[] = [];
   const replacedBlocks: RangeSpan[] = [];
+  const inlineTokens: RangeSpan[] = [];
   const inlineSkipRanges: RangeSpan[] = [];
   const fencedCodeRanges: RangeSpan[] = [];
   const rawSourceLines = new Set<number>();
@@ -555,9 +586,9 @@ function buildLivePreview(
 
       // --- Strong Emphasis ---
       if (name === "StrongEmphasis") {
-        const line = doc.lineAt(from);
+        inlineTokens.push({ from, to });
         decorations.push(DECO_STRONG.range(from, to));
-        if (!activeLines.has(line.number)) {
+        if (!isRangeActive(state, from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 2));
           decorations.push(DECO_HIDE.range(to - 2, to));
         } else {
@@ -569,9 +600,9 @@ function buildLivePreview(
 
       // --- Emphasis ---
       if (name === "Emphasis") {
-        const line = doc.lineAt(from);
+        inlineTokens.push({ from, to });
         decorations.push(DECO_EM.range(from, to));
-        if (!activeLines.has(line.number)) {
+        if (!isRangeActive(state, from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 1));
           decorations.push(DECO_HIDE.range(to - 1, to));
         } else {
@@ -583,9 +614,9 @@ function buildLivePreview(
 
       // --- Strikethrough ---
       if (name === "Strikethrough") {
-        const line = doc.lineAt(from);
+        inlineTokens.push({ from, to });
         decorations.push(DECO_STRIKE.range(from, to));
-        if (!activeLines.has(line.number)) {
+        if (!isRangeActive(state, from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 2));
           decorations.push(DECO_HIDE.range(to - 2, to));
         } else {
@@ -598,13 +629,13 @@ function buildLivePreview(
       // --- Inline Code ---
       if (name === "InlineCode") {
         inlineSkipRanges.push({ from, to });
-        const line = doc.lineAt(from);
+        inlineTokens.push({ from, to });
         decorations.push(DECO_INLINE_CODE.range(from, to));
         const text = doc.sliceString(from, to);
         const tickMatch = /^`+/.exec(text);
         const tickLen = tickMatch ? tickMatch[0].length : 1;
         if (to - from > tickLen * 2) {
-          if (!activeLines.has(line.number)) {
+          if (!isRangeActive(state, from, to)) {
             decorations.push(DECO_HIDE.range(from, from + tickLen));
             decorations.push(DECO_HIDE.range(to - tickLen, to));
           } else {
@@ -617,14 +648,14 @@ function buildLivePreview(
 
       // --- Links ---
       if (name === "Link") {
-        const line = doc.lineAt(from);
         const raw = doc.sliceString(from, to);
         const linkMatch = /^\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
         if (linkMatch) {
           const labelLen = linkMatch[1].length;
           inlineSkipRanges.push({ from: from + 1 + labelLen, to });
+          inlineTokens.push({ from, to });
           decorations.push(DECO_LINK.range(from + 1, from + 1 + labelLen));
-          if (!activeLines.has(line.number)) {
+          if (!isRangeActive(state, from, to)) {
             decorations.push(DECO_HIDE.range(from, from + 1));
             decorations.push(DECO_HIDE.range(from + 1 + labelLen, to));
           }
@@ -749,8 +780,6 @@ function buildLivePreview(
       skipCursor = advanceCursor(inlineSkipRanges, line.from, skipCursor);
     }
 
-    const isActive = activeLines.has(l);
-
     if (hasWikilink && wikilinkConfig) {
       WIKILINK_RE.lastIndex = 0;
       let wm: RegExpExecArray | null;
@@ -758,6 +787,7 @@ function buildLivePreview(
         const wFrom = line.from + wm.index;
         const wTo = wFrom + wm[0].length;
         if (overlapsSorted(wFrom, wTo, inlineSkipRanges, skipCursor)) continue;
+        inlineTokens.push({ from: wFrom, to: wTo });
         const target = wm[1].trim();
         const alias = wm[2];
         const exists = wikilinkConfig.resolve ? wikilinkConfig.resolve(target) : true;
@@ -765,7 +795,7 @@ function buildLivePreview(
           class: exists ? "myedit-wikilink" : "myedit-wikilink myedit-wikilink-broken",
           attributes: { "data-wikilink": target },
         });
-        if (!isActive) {
+        if (!isRangeActive(state, wFrom, wTo)) {
           if (alias !== undefined) {
             const aliasStart = wFrom + 2 + wm[1].length + 1;
             decorations.push(DECO_HIDE.range(wFrom, aliasStart));
@@ -791,8 +821,9 @@ function buildLivePreview(
         const hFrom = line.from + hm.index;
         const hTo = hFrom + hm[0].length;
         if (overlapsSorted(hFrom, hTo, inlineSkipRanges, skipCursor)) continue;
+        inlineTokens.push({ from: hFrom, to: hTo });
         decorations.push(DECO_HIGHLIGHT.range(hFrom, hTo));
-        if (!isActive) {
+        if (!isRangeActive(state, hFrom, hTo)) {
           decorations.push(DECO_HIDE.range(hFrom, hFrom + 2));
           decorations.push(DECO_HIDE.range(hTo - 2, hTo));
         } else {
@@ -809,8 +840,9 @@ function buildLivePreview(
         const sFrom = line.from + sm.index;
         const sTo = sFrom + sm[0].length;
         if (overlapsSorted(sFrom, sTo, inlineSkipRanges, skipCursor)) continue;
+        inlineTokens.push({ from: sFrom, to: sTo });
         decorations.push(DECO_SUP.range(sFrom, sTo));
-        if (!isActive) {
+        if (!isRangeActive(state, sFrom, sTo)) {
           decorations.push(DECO_HIDE.range(sFrom, sFrom + 1));
           decorations.push(DECO_HIDE.range(sTo - 1, sTo));
         } else {
@@ -827,8 +859,9 @@ function buildLivePreview(
         const bFrom = line.from + bm.index;
         const bTo = bFrom + bm[0].length;
         if (overlapsSorted(bFrom, bTo, inlineSkipRanges, skipCursor)) continue;
+        inlineTokens.push({ from: bFrom, to: bTo });
         decorations.push(DECO_SUB.range(bFrom, bTo));
-        if (!isActive) {
+        if (!isRangeActive(state, bFrom, bTo)) {
           decorations.push(DECO_HIDE.range(bFrom, bFrom + 1));
           decorations.push(DECO_HIDE.range(bTo - 1, bTo));
         } else {
@@ -859,7 +892,8 @@ function buildLivePreview(
         const mFrom = line.from + m.index;
         const mTo = mFrom + m[0].length;
         if (overlapsSorted(mFrom, mTo, inlineSkipRanges, skipCursor)) continue;
-        if (!isActive) {
+        inlineTokens.push({ from: mFrom, to: mTo });
+        if (!isRangeActive(state, mFrom, mTo)) {
           decorations.push(
             Decoration.replace({
               widget: new MathWidget(m[1], false, mFrom),
@@ -873,6 +907,10 @@ function buildLivePreview(
     }
   }
 
+  if (inlineTokens.length > 1) {
+    inlineTokens.sort((a, b) => a.from - b.from);
+  }
+
   return {
     decorations: Decoration.set(decorations, true),
     atomicRanges: RangeSet.of(
@@ -880,7 +918,9 @@ function buildLivePreview(
       true,
     ),
     replacedBlocks,
+    inlineTokens,
     activeLinesKey,
+    activeInlineKey: getActiveInlineKey(state, inlineTokens),
     sourceModeLines,
   };
 }
@@ -990,7 +1030,10 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     if (tr.selection) {
       const { set, key } = getActiveLines(tr.state);
       if (key === prev.activeLinesKey) {
-        return prev;
+        const nextInlineKey = getActiveInlineKey(tr.state, prev.inlineTokens);
+        if (nextInlineKey === prev.activeInlineKey) {
+          return prev;
+        }
       }
       if (nextSourceMode.size > 0) {
         const filtered = new Map<number, number>();
