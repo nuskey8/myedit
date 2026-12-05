@@ -14,6 +14,7 @@ import { GFM } from "@lezer/markdown";
 import {
   blockSelectionPlugin,
   featuresConfigFacet,
+  linkClickHandler,
   livePreviewField,
   replacedBlockDeleteKeymap,
   smoothMouseSelectionStyle,
@@ -156,6 +157,7 @@ export class MyEdit {
       myEditBaseTheme,
       myEditSyntaxHighlighting,
       livePreviewField,
+      linkClickHandler,
       smoothMouseSelectionStyle,
       blockSelectionPlugin,
       replacedBlockDeleteKeymap,

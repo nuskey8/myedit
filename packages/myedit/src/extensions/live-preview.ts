@@ -31,7 +31,7 @@ import { ImageWidget } from "../widgets/image.ts";
 import { LinkCardWidget } from "../widgets/link-card.ts";
 import { MathWidget } from "../widgets/math.ts";
 import { MermaidWidget } from "../widgets/mermaid.ts";
-import { TableWidget } from "../widgets/table.ts";
+import { sanitizeHref, TableWidget } from "../widgets/table.ts";
 import { toggleSourceModeEffect } from "./source-toggle.ts";
 
 class BulletWidget extends WidgetType {
@@ -652,9 +652,15 @@ function buildLivePreview(
         const linkMatch = /^\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
         if (linkMatch) {
           const labelLen = linkMatch[1].length;
+          const safeHref = sanitizeHref(linkMatch[2].trim());
           inlineSkipRanges.push({ from: from + 1 + labelLen, to });
           inlineTokens.push({ from, to });
-          decorations.push(DECO_LINK.range(from + 1, from + 1 + labelLen));
+          decorations.push(
+            (safeHref
+              ? Decoration.mark({ class: "myedit-link", attributes: { "data-href": safeHref } })
+              : DECO_LINK
+            ).range(from + 1, from + 1 + labelLen),
+          );
           if (!isRangeActive(state, from, to)) {
             decorations.push(DECO_HIDE.range(from, from + 1));
             decorations.push(DECO_HIDE.range(from + 1 + labelLen, to));
@@ -666,7 +672,13 @@ function buildLivePreview(
       // --- Autolinks ---
       if (name === "URL") {
         inlineSkipRanges.push({ from, to });
-        decorations.push(DECO_LINK.range(from, to));
+        const safeHref = sanitizeHref(doc.sliceString(from, to).trim());
+        decorations.push(
+          (safeHref
+            ? Decoration.mark({ class: "myedit-link", attributes: { "data-href": safeHref } })
+            : DECO_LINK
+          ).range(from, to),
+        );
         return;
       }
 
@@ -1050,6 +1062,22 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     EditorView.decorations.from(field, (s) => s.decorations),
     EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
+});
+
+export const linkClickHandler = EditorView.domEventHandlers({
+  click(event, view) {
+    if (event.button !== 0 || !view.state.selection.main.empty) return false;
+    const target = event.target as HTMLElement | null;
+    const linkEl = target?.closest<HTMLElement>("[data-href]");
+    if (!linkEl) return false;
+    const href = linkEl.dataset.href;
+    const safe = href ? sanitizeHref(href) : null;
+    if (safe) {
+      window.open(safe, "_blank", "noopener,noreferrer");
+      return true;
+    }
+    return false;
+  },
 });
 
 export const blockSelectionPlugin = ViewPlugin.fromClass(
