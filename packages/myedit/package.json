@@ -1,5 +1,5 @@
 {
-  "name": "myedit",
+  "name": "@myedit/core",
   "version": "0.1.0",
   "description": "Obsidian-like Live Preview Markdown Editor library",
   "keywords": [
