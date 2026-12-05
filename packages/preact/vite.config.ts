@@ -12,7 +12,7 @@ export default defineConfig({
       { from: "../../LICENSE", to: "." },
     ],
     deps: {
-      neverBundle: ["preact", "preact/hooks", "myedit"],
+      neverBundle: ["preact", "preact/hooks", "@myedit/core"],
     },
   },
 });

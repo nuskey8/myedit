@@ -1,5 +1,5 @@
 import { createElement, useEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { createMyEdit, type MyEdit, type MyEditOptions } from "myedit";
+import { createMyEdit, type MyEdit, type MyEditOptions } from "@myedit/core";
 
 export interface MyEditProps extends MyEditOptions {
   className?: string;

@@ -12,7 +12,7 @@ export default defineConfig({
       { from: "../../LICENSE", to: "." },
     ],
     deps: {
-      neverBundle: ["svelte", "myedit"],
+      neverBundle: ["svelte", "@myedit/core"],
     },
   },
 });

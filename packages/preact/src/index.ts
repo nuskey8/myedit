@@ -1,6 +1,6 @@
 import { h, type JSX, type RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { createMyEdit, type MyEdit, type MyEditOptions } from "myedit";
+import { createMyEdit, type MyEdit, type MyEditOptions } from "@myedit/core";
 
 export interface MyEditProps extends MyEditOptions {
   class?: string;

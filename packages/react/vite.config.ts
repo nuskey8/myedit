@@ -12,7 +12,7 @@ export default defineConfig({
       { from: "../../LICENSE", to: "." },
     ],
     deps: {
-      neverBundle: ["react", "myedit"],
+      neverBundle: ["react", "@myedit/core"],
     },
   },
 });

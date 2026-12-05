@@ -9,8 +9,8 @@
     "preview": "vp preview"
   },
   "dependencies": {
+    "@myedit/core": "workspace:*",
     "@myedit/preact": "workspace:*",
-    "myedit": "workspace:*",
     "preact": "^10.26.4"
   },
   "devDependencies": {

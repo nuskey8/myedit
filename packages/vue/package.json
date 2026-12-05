@@ -39,11 +39,11 @@
     "build": "vp pack"
   },
   "devDependencies": {
-    "myedit": "workspace:*",
+    "@myedit/core": "workspace:*",
     "vue": "^3.5.0"
   },
   "peerDependencies": {
-    "myedit": "^0.1.0",
+    "@myedit/core": "^0.1.0",
     "vue": ">=3"
   }
 }

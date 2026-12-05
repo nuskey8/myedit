@@ -39,11 +39,11 @@
     "build": "vp pack"
   },
   "devDependencies": {
-    "myedit": "workspace:*",
+    "@myedit/core": "workspace:*",
     "svelte": "^5.0.0"
   },
   "peerDependencies": {
-    "myedit": "^0.1.0",
+    "@myedit/core": "^0.1.0",
     "svelte": ">=4"
   }
 }

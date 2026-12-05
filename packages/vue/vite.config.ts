@@ -12,7 +12,7 @@ export default defineConfig({
       { from: "../../LICENSE", to: "." },
     ],
     deps: {
-      neverBundle: ["vue", "myedit"],
+      neverBundle: ["vue", "@myedit/core"],
     },
   },
 });

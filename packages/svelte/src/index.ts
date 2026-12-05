@@ -1,4 +1,4 @@
-import { createMyEdit, type MyEdit, type MyEditOptions } from "myedit";
+import { createMyEdit, type MyEdit, type MyEditOptions } from "@myedit/core";
 import type { ActionReturn } from "svelte/action";
 
 export interface MyEditActionOptions extends MyEditOptions {

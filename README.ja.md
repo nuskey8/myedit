@@ -23,7 +23,7 @@ myeditはObsidian-likeなLive Previewを備えた、軽量なMarkdownエディ�
 
 | パッケージ       | npm                                                                                                 | 説明                                    |
 | :--------------- | :-------------------------------------------------------------------------------------------------- | :-------------------------------------- |
-| `myedit`         | [![npm](https://img.shields.io/npm/v/myedit)](https://www.npmjs.com/package/myedit)                 | フレームワーク非依存のコアライブラリ    |
+| `@myedit/core`   | [![npm](https://img.shields.io/npm/v/@myedit/core)](https://www.npmjs.com/package/@myedit/core)     | フレームワーク非依存のコアライブラリ    |
 | `@myedit/react`  | [![npm](https://img.shields.io/npm/v/@myedit/react)](https://www.npmjs.com/package/@myedit/react)   | React 用コンポーネント & フック         |
 | `@myedit/preact` | [![npm](https://img.shields.io/npm/v/@myedit/preact)](https://www.npmjs.com/package/@myedit/preact) | Preact 用コンポーネント & フック        |
 | `@myedit/vue`    | [![npm](https://img.shields.io/npm/v/@myedit/vue)](https://www.npmjs.com/package/@myedit/vue)       | Vue 3 用コンポーネント & コンポーザブル |
@@ -32,7 +32,7 @@ myeditはObsidian-likeなLive Previewを備えた、軽量なMarkdownエディ�
 ## インストール
 
 ```bash
-npm add myedit
+npm add @myedit/core
 
 npm add @myedit/react
 npm add @myedit/preact
@@ -45,8 +45,8 @@ npm add @myedit/svelte
 ### Vanilla TypeScript
 
 ```ts
-import { createMyEdit } from "myedit";
-import "myedit/styles.css";
+import { createMyEdit } from "@myedit/core";
+import "@myedit/core/styles.css";
 
 const editor = createMyEdit(document.getElementById("editor")!, {
   value: "# Hello, myedit\n",
@@ -64,16 +64,10 @@ const editor = createMyEdit(document.getElementById("editor")!, {
 
 ```tsx
 import { MyEditEditor } from "@myedit/react";
-import "myedit/styles.css";
+import "@myedit/core/styles.css";
 
 export function App() {
-  return (
-    <MyEditEditor
-      value="# Hello React"
-      theme="light"
-      onChange={(md) => console.log(md)}
-    />
-  );
+  return <MyEditEditor value="# Hello React" theme="light" onChange={(md) => console.log(md)} />;
 }
 ```
 
@@ -81,16 +75,10 @@ export function App() {
 
 ```tsx
 import { MyEditEditor } from "@myedit/preact";
-import "myedit/styles.css";
+import "@myedit/core/styles.css";
 
 export function App() {
-  return (
-    <MyEditEditor
-      value="# Hello Preact"
-      theme="light"
-      onChange={(md) => console.log(md)}
-    />
-  );
+  return <MyEditEditor value="# Hello Preact" theme="light" onChange={(md) => console.log(md)} />;
 }
 ```
 
@@ -100,7 +88,7 @@ export function App() {
 <script setup lang="ts">
 import { ref } from "vue";
 import { MyEditEditor } from "@myedit/vue";
-import "myedit/styles.css";
+import "@myedit/core/styles.css";
 
 const content = ref("# Hello Vue");
 </script>
@@ -115,7 +103,7 @@ const content = ref("# Hello Vue");
 ```svelte
 <script lang="ts">
   import { myedit } from '@myedit/svelte';
-  import 'myedit/styles.css';
+  import '@myedit/core/styles.css';
 
   let value = '# Hello Svelte';
 </script>

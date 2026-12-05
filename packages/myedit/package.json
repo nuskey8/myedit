@@ -42,6 +42,9 @@
     },
     "./styles.css": "./src/styles/myedit.css"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "vp pack",
     "typecheck": "tsc --noEmit"

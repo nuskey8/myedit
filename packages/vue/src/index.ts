@@ -18,7 +18,7 @@ import {
   type MyEditOptions,
   type MyEditTheme,
   type WikiLinkOptions,
-} from "myedit";
+} from "@myedit/core";
 
 export function useMyEdit(
   containerRef: Ref<HTMLElement | null>,

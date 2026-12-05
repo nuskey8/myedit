@@ -1,7 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { MyEditEditor } from "@myedit/preact";
-import type { CursorPosition, MyEdit, MyEditTheme } from "myedit";
-import "myedit/styles.css";
+import type { CursorPosition, MyEdit, MyEditTheme } from "@myedit/core";
+import "@myedit/core/styles.css";
 import { SAMPLE_MARKDOWN } from "./sample.ts";
 
 function IconLock({ locked }: { locked: boolean }) {
