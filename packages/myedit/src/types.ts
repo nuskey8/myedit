@@ -34,6 +34,8 @@ export interface WikiLinkOptions {
 }
 
 export interface MyEditFeatures {
+  /** YAML frontmatter properties editor (default: true) */
+  frontmatter?: boolean;
   /** Mermaid diagram rendering via Pele (default: true) */
   mermaid?: boolean;
   /** KaTeX math rendering for $...$ and $$...$$ (default: true) */

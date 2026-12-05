@@ -1,5 +1,6 @@
 import { CompletionContext } from "@codemirror/autocomplete";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
@@ -11,7 +12,13 @@ import {
   replacedBlockDeleteKeymap,
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
+import { toggleSourceModeEffect } from "./extensions/source-toggle.ts";
 import { parseEmbedUrl } from "./widgets/embed.ts";
+import {
+  detectYamlFrontmatter,
+  parseYamlFrontmatter,
+  serializeYamlFrontmatter,
+} from "./widgets/frontmatter.ts";
 import { deriveTitleFromUrl, parseGitHubRepo } from "./widgets/link-card.ts";
 import { renderKatexCached } from "./widgets/math.ts";
 import {
@@ -346,5 +353,229 @@ describe("commands & readOnly guards", () => {
     );
     expect(backspace!(ro.view)).toBe(false);
     expect(ro.getState().doc.toString()).toBe(doc);
+  });
+
+  test("slashCommandSource offers /frontmatter only on line 1 without existing frontmatter", () => {
+    const line1State = EditorState.create({ doc: "/front" });
+    const res1 = slashCommandSource(new CompletionContext(line1State, 6, true));
+    expect(res1?.options.some((o) => o.label === "/frontmatter")).toBe(true);
+
+    const line2State = EditorState.create({ doc: "hello\n/front" });
+    const res2 = slashCommandSource(
+      new CompletionContext(line2State, "hello\n/front".length, true),
+    );
+    expect(res2?.options.some((o) => o.label === "/frontmatter")).toBe(false);
+
+    const hasFmDoc = "---\ntitle: test\n---\n/front";
+    const hasFmState = EditorState.create({ doc: hasFmDoc });
+    const res3 = slashCommandSource(new CompletionContext(hasFmState, hasFmDoc.length, true));
+    expect(res3?.options.some((o) => o.label === "/frontmatter")).toBe(false);
+  });
+});
+
+describe("YAML frontmatter detection, parsing, serialization & live preview", () => {
+  const baseExtensions = [
+    markdown({ base: markdownLanguage, extensions: [GFM] }),
+    livePreviewField,
+  ];
+
+  test("detectYamlFrontmatter detects frontmatter only when starting at line 1 and closed", () => {
+    const valid = EditorState.create({
+      doc: "---\ntitle: Hello\ntags:\n  - a\n---\n\n# Body",
+    });
+    const fm = detectYamlFrontmatter(valid.doc);
+    expect(fm).not.toBeNull();
+    expect(fm?.from).toBe(0);
+    expect(fm?.endLine).toBe(5);
+    expect(fm?.bodyText).toBe("title: Hello\ntags:\n  - a");
+
+    const emptyFm = EditorState.create({ doc: "---\n---\nBody" });
+    expect(detectYamlFrontmatter(emptyFm.doc)?.bodyText).toBe("");
+
+    const unclosed = EditorState.create({ doc: "---\ntitle: Hello\n# Body" });
+    expect(detectYamlFrontmatter(unclosed.doc)).toBeNull();
+
+    const notFirstLine = EditorState.create({ doc: "# Title\n---\ntitle: Hello\n---" });
+    expect(detectYamlFrontmatter(notFirstLine.doc)).toBeNull();
+  });
+
+  test("parseYamlFrontmatter and serializeYamlFrontmatter handle types and round-trip cleanly", () => {
+    const body = [
+      "title: My Note",
+      'quoted: "true"',
+      'with_colon: "foo: bar"',
+      "count: 42",
+      "draft: true",
+      "date: 2026-12-06",
+      "empty:",
+      "tags:",
+      "  - alpha",
+      "  - beta",
+      "aliases: [One, Two]",
+      "nested:",
+      "  a: 1",
+      "  b: 2",
+    ].join("\n");
+
+    const parsed = parseYamlFrontmatter(body);
+    expect(parsed.valid).toBe(true);
+    expect(parsed.properties.map((p) => [p.key, p.type, p.value])).toEqual([
+      ["title", "text", "My Note"],
+      ["quoted", "text", "true"],
+      ["with_colon", "text", "foo: bar"],
+      ["count", "number", 42],
+      ["draft", "boolean", true],
+      ["date", "date", "2026-12-06"],
+      ["empty", "text", ""],
+      ["tags", "list", ["alpha", "beta"]],
+      ["aliases", "list", ["One", "Two"]],
+      ["nested", "complex", ""],
+    ]);
+
+    const serialized = serializeYamlFrontmatter(parsed);
+    expect(serialized).toBe(`---\n${body}\n---`);
+  });
+
+  test("parseYamlFrontmatter supports multiline flow lists, multiline strings, and comments via @lezer/yaml", () => {
+    const body = [
+      "# header comment",
+      "flow: [",
+      "  alpha,",
+      "  beta",
+      "]",
+      "draft: true # keep inline",
+      'quoted_ml: "line 1',
+      '  line 2"',
+      "plain_ml: first",
+      "  second",
+      "# footer comment",
+    ].join("\n");
+
+    const parsed = parseYamlFrontmatter(body);
+    expect(parsed.valid).toBe(true);
+    expect(parsed.leadingComments).toEqual(["# header comment"]);
+    expect(parsed.trailingComments).toEqual(["# footer comment"]);
+    expect(parsed.properties.map((p) => [p.key, p.type, p.value, p.inlineComment])).toEqual([
+      ["flow", "list", ["alpha", "beta"], undefined],
+      ["draft", "boolean", true, "# keep inline"],
+      ["quoted_ml", "text", "line 1\n  line 2", undefined],
+      ["plain_ml", "text", "first second", undefined],
+    ]);
+
+    const serialized = serializeYamlFrontmatter(parsed);
+    expect(serialized).toContain("# header comment");
+    expect(serialized).toContain("draft: true # keep inline");
+    expect(serialized).toContain("# footer comment");
+  });
+
+  test("parseYamlFrontmatter reports invalid YAML when top-level is not a mapping", () => {
+    expect(parseYamlFrontmatter("- item 1\n- item 2").valid).toBe(false);
+    expect(parseYamlFrontmatter("just plain prose").valid).toBe(false);
+    expect(parseYamlFrontmatter("  a: 1\nb: 2").valid).toBe(false);
+    expect(parseYamlFrontmatter("broken: [1, 2").valid).toBe(false);
+  });
+
+  test("livePreviewField works seamlessly with yamlFrontmatter language wrapper", () => {
+    const doc = ["---", "title: Hello", "tags:", "  - a", "---", "", "# Body"].join("\n");
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [
+        yamlFrontmatter({ content: markdown({ base: markdownLanguage, extensions: [GFM] }) }),
+        livePreviewField,
+      ],
+    });
+    const lp = state.field(livePreviewField);
+    expect(lp.replacedBlocks).toEqual([{ from: 0, to: doc.indexOf("\n\n# Body") }]);
+  });
+
+  test("livePreviewField replaces frontmatter as atomic block and suppresses Markdown inside it", () => {
+    const doc = [
+      "---",
+      "title: Hello ==World== $x$",
+      "tags:",
+      "  - [[WikiLink]]",
+      "---",
+      "",
+      "# Body Heading",
+    ].join("\n");
+
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: baseExtensions,
+    });
+    const lp = state.field(livePreviewField);
+    const fmEnd = doc.indexOf("\n\n# Body Heading");
+    expect(lp.replacedBlocks).toEqual([{ from: 0, to: fmEnd }]);
+    expect(lp.atomicRanges.size).toBe(1);
+
+    const fmClasses: string[] = [];
+    lp.decorations.between(0, fmEnd, (_from, _to, value) => {
+      const cls = value.spec.class as string | undefined;
+      if (cls) fmClasses.push(cls);
+    });
+    expect(fmClasses).not.toContain("myedit-highlight");
+    expect(fmClasses).not.toContain("myedit-wikilink");
+    expect(fmClasses).not.toContain("myedit-syntax-marker");
+
+    const bodyClasses: string[] = [];
+    lp.decorations.between(fmEnd + 1, doc.length, (_from, _to, value) => {
+      const cls = value.spec.class as string | undefined;
+      if (cls) bodyClasses.push(cls);
+    });
+    expect(bodyClasses).toContain("myedit-heading myedit-h1");
+  });
+
+  test("livePreviewField keeps frontmatter source mode active across lines 1..endLine and exits when leaving", () => {
+    const doc = ["---", "title: Hello", "draft: false", "---", "", "# Body"].join("\n");
+    const line2Pos = doc.indexOf("title: Hello");
+    const bodyPos = doc.indexOf("# Body");
+
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: baseExtensions,
+    });
+    expect(state.field(livePreviewField).replacedBlocks.length).toBe(1);
+
+    // Toggle source mode and move cursor to line 1
+    state = state.update({
+      effects: toggleSourceModeEffect.of({ line: 1, pos: 0, height: 80 }),
+      selection: EditorSelection.cursor(0),
+    }).state;
+    expect(state.field(livePreviewField).replacedBlocks.length).toBe(0);
+    expect(state.field(livePreviewField).sourceModeLines.has(1)).toBe(true);
+
+    // Move cursor to line 2 inside YAML frontmatter -> stays in source mode with YAML highlights
+    state = state.update({
+      selection: EditorSelection.cursor(line2Pos),
+    }).state;
+    expect(state.field(livePreviewField).replacedBlocks.length).toBe(0);
+    expect(state.field(livePreviewField).sourceModeLines.has(1)).toBe(true);
+
+    const fmClasses: string[] = [];
+    state.field(livePreviewField).decorations.between(0, line2Pos + 12, (_f, _t, val) => {
+      const cls = val.spec.class as string | undefined;
+      if (cls) fmClasses.push(cls);
+    });
+    expect(fmClasses.some((c) => c.includes("myedit-frontmatter-source-line"))).toBe(true);
+    expect(fmClasses).toContain("myedit-hl-keyword");
+
+    // Move cursor outside frontmatter to body -> exits source mode and restores Properties widget
+    state = state.update({
+      selection: EditorSelection.cursor(bodyPos),
+    }).state;
+    expect(state.field(livePreviewField).replacedBlocks.length).toBe(1);
+    expect(state.field(livePreviewField).sourceModeLines.has(1)).toBe(false);
+  });
+
+  test("respects features.frontmatter = false", () => {
+    const doc = "---\ntitle: Hello\n---\n";
+    const state = EditorState.create({
+      doc,
+      extensions: [...baseExtensions, featuresConfigFacet.of({ frontmatter: false })],
+    });
+    expect(state.field(livePreviewField).replacedBlocks.length).toBe(0);
   });
 });
