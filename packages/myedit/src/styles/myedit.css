@@ -19,7 +19,7 @@
   --myedit-alert-warning: #9a6700;
   --myedit-alert-caution: #cf222e;
 
-  --myedit-code-bg: #f6f7f9;
+  --myedit-code-bg: color-mix(in srgb, var(--myedit-fg) 4.5%, transparent);
   --myedit-code-keyword: #c62828;
   --myedit-code-function: #1d4ed8;
   --myedit-code-string: #0f766e;
@@ -72,7 +72,7 @@
   --myedit-alert-warning: #d29922;
   --myedit-alert-caution: #f85149;
 
-  --myedit-code-bg: #1c1c1f;
+  --myedit-code-bg: color-mix(in srgb, var(--myedit-fg) 5%, transparent);
   --myedit-code-keyword: #f472b6;
   --myedit-code-function: #60a5fa;
   --myedit-code-string: #34d399;
@@ -640,7 +640,7 @@
   background: color-mix(in srgb, var(--myedit-surface) 45%, transparent);
 }
 .myedit-table-cell-editing {
-  background: var(--myedit-code-bg) !important;
+  background: var(--myedit-surface) !important;
 }
 .myedit-table-input {
   min-width: 4ch;
