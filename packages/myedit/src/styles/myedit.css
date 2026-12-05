@@ -856,6 +856,10 @@
   background: var(--myedit-selection) !important;
   border-radius: 8px;
 }
+.myedit-math-block.myedit-block-selected,
+.myedit-mermaid-block.myedit-block-selected {
+  border-radius: 0;
+}
 .myedit-table-wrapper.myedit-block-selected {
   background: transparent !important;
 }
