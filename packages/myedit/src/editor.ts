@@ -14,7 +14,9 @@ import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from 
 import { GFM } from "@lezer/markdown";
 import {
   blockSelectionPlugin,
+  editorFocusPlugin,
   featuresConfigFacet,
+  initialFocusFacet,
   linkClickHandler,
   livePreviewField,
   replacedBlockDeleteKeymap,
@@ -161,7 +163,9 @@ export class MyEdit {
       enableShortcuts ? smartEditHandlers : [],
       myEditBaseTheme,
       myEditSyntaxHighlighting,
+      initialFocusFacet.of(false),
       livePreviewField,
+      editorFocusPlugin,
       linkClickHandler,
       smoothMouseSelectionStyle,
       blockSelectionPlugin,

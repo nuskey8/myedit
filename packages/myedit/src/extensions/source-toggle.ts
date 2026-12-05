@@ -2,6 +2,8 @@ import { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import LUCIDE_CODE_ICON from "../assets/icons/lucide/code.svg";
 
+export const editorFocusedEffect = StateEffect.define<boolean>();
+
 export const toggleSourceModeEffect = StateEffect.define<{
   line: number;
   pos: number;
@@ -30,7 +32,10 @@ export function createCodeToggleButton(
     const blockEl = btn.closest<HTMLElement>("[data-myedit-widget]");
     const height = blockEl ? Math.round(blockEl.getBoundingClientRect().height) : 0;
     view.dispatch({
-      effects: toggleSourceModeEffect.of({ line: lineNumber, pos, height }),
+      effects: [
+        editorFocusedEffect.of(true),
+        toggleSourceModeEffect.of({ line: lineNumber, pos, height }),
+      ],
       selection: { anchor: pos },
     });
     view.focus();

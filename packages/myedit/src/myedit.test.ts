@@ -7,7 +7,9 @@ import { GFM } from "@lezer/markdown";
 import { describe, expect, test } from "vite-plus/test";
 import { markdownCommandsKeymap, slashCommandSource } from "./extensions/commands.ts";
 import {
+  editorFocusedEffect,
   featuresConfigFacet,
+  initialFocusFacet,
   livePreviewField,
   replacedBlockDeleteKeymap,
   wikilinkConfigFacet,
@@ -487,6 +489,35 @@ describe("YAML frontmatter detection, parsing, serialization & live preview", ()
     });
     const lp = state.field(livePreviewField);
     expect(lp.replacedBlocks).toEqual([{ from: 0, to: doc.indexOf("\n\n# Body") }]);
+  });
+
+  test("hides heading # marker on line 1 when editor is unfocused", () => {
+    const doc = "# Heading 1\nBody";
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(0),
+      extensions: [...baseExtensions, initialFocusFacet.of(false)],
+    });
+
+    const getLine1Classes = (s: EditorState): string[] => {
+      const classes: string[] = [];
+      s.field(livePreviewField).decorations.between(0, "# Heading 1".length, (_f, _t, val) => {
+        const cls = val.spec.class as string | undefined;
+        if (cls) classes.push(cls);
+      });
+      return classes;
+    };
+
+    expect(getLine1Classes(state)).not.toContain("myedit-syntax-marker");
+    expect(getLine1Classes(state)).toContain("myedit-heading myedit-h1");
+
+    // Focus editor -> active line # reveals
+    state = state.update({ effects: editorFocusedEffect.of(true) }).state;
+    expect(getLine1Classes(state)).toContain("myedit-syntax-marker");
+
+    // Blur editor -> # hides again
+    state = state.update({ effects: editorFocusedEffect.of(false) }).state;
+    expect(getLine1Classes(state)).not.toContain("myedit-syntax-marker");
   });
 
   test("livePreviewField replaces frontmatter as atomic block and suppresses Markdown inside it", () => {
