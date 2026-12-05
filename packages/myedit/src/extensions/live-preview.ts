@@ -237,10 +237,25 @@ function isRangeSelected(state: EditorState, from: number, to: number): boolean 
   return false;
 }
 
-function isInsideReplaced(pos: number, replacedBlocks: RangeSpan[]): boolean {
-  for (let i = 0; i < replacedBlocks.length; i++) {
-    const block = replacedBlocks[i];
-    if (pos >= block.from && pos <= block.to) return true;
+function hasAnySelection(state: EditorState): boolean {
+  for (const range of state.selection.ranges) {
+    if (!range.empty) return true;
+  }
+  return false;
+}
+
+function advanceCursor(ranges: RangeSpan[], pos: number, cursor: number): number {
+  while (cursor < ranges.length && ranges[cursor].to < pos) {
+    cursor++;
+  }
+  return cursor;
+}
+
+function overlapsSorted(from: number, to: number, ranges: RangeSpan[], startIdx: number): boolean {
+  for (let i = startIdx; i < ranges.length; i++) {
+    const r = ranges[i];
+    if (r.from >= to) break;
+    if (from < r.to) return true;
   }
   return false;
 }
@@ -253,14 +268,6 @@ const WIKILINK_RE = /\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g;
 const HIGHLIGHT_RE = /==([^=\n]+)==/g;
 const SUP_RE = /(?<!\[)\^([^^\s\n]+)\^/g;
 const SUB_RE = /(?<!~)~([^~\s\n]+)~(?!~)/g;
-
-function overlapsAny(from: number, to: number, ranges: RangeSpan[]): boolean {
-  for (let i = 0; i < ranges.length; i++) {
-    const r = ranges[i];
-    if (from < r.to && to > r.from) return true;
-  }
-  return false;
-}
 
 function buildLivePreview(
   state: EditorState,
@@ -277,24 +284,33 @@ function buildLivePreview(
   const features = state.facet(featuresConfigFacet);
   const tree = syntaxTree(state);
 
-  // Pre-collect FencedCode ranges so Block Math ($$ ... $$) does not match inside code blocks
-  tree.iterate({
-    enter(node) {
-      if (node.name === "FencedCode" || node.name === "CodeBlock") {
-        fencedCodeRanges.push({ from: node.from, to: node.to });
-        return false;
-      }
-    },
-  });
-
   // 1. Fast line-by-line scan for Block Math ($$ ... $$) without doc.toString()
   let mathStartLine = -1;
-  if (features.math)
+  if (features.math) {
+    // Pre-collect FencedCode ranges so Block Math ($$ ... $$) does not match inside code blocks
+    tree.iterate({
+      enter(node) {
+        if (node.name === "FencedCode" || node.name === "CodeBlock") {
+          fencedCodeRanges.push({ from: node.from, to: node.to });
+          return false;
+        }
+      },
+    });
+
+    let fencedCursor = 0;
     for (let l = 1; l <= doc.lines; l++) {
       const line = doc.line(l);
-      if (fencedCodeRanges.length > 0 && isInsideReplaced(line.from, fencedCodeRanges)) {
-        continue;
+      if (line.to - line.from < 2) continue;
+      if (fencedCodeRanges.length > 0) {
+        fencedCursor = advanceCursor(fencedCodeRanges, line.from, fencedCursor);
+        if (
+          fencedCursor < fencedCodeRanges.length &&
+          line.from >= fencedCodeRanges[fencedCursor].from
+        ) {
+          continue;
+        }
       }
+      if (!line.text.includes("$$")) continue;
       const trimmed = line.text.trim();
       if (trimmed === "$$") {
         if (mathStartLine === -1) {
@@ -327,13 +343,21 @@ function buildLivePreview(
         }
       }
     }
+  }
 
   // 2. Walk Lezer Markdown syntax tree
+  const mathBlockCount = replacedBlocks.length;
+  let mathBlockCursor = 0;
   tree.iterate({
     enter(node) {
       const { from, to, name } = node;
-      if (replacedBlocks.length > 0 && isInsideReplaced(from, replacedBlocks)) {
-        return false;
+      if (mathBlockCount > 0) {
+        while (mathBlockCursor < mathBlockCount && replacedBlocks[mathBlockCursor].to < from) {
+          mathBlockCursor++;
+        }
+        if (mathBlockCursor < mathBlockCount && from >= replacedBlocks[mathBlockCursor].from) {
+          return false;
+        }
       }
 
       // --- Fenced Code Blocks (including Mermaid via Pele) ---
@@ -644,34 +668,60 @@ function buildLivePreview(
     },
   });
 
-  // 3. Standalone URLs -> Embed (YouTube, X, etc.) or GitHub Repo / Generic Link Card
-  if (features.embeds || features.linkCards)
-    for (let l = 1; l <= doc.lines; l++) {
-      if (rawSourceLines.has(l)) continue;
-      const line = doc.line(l);
-      if (replacedBlocks.length > 0 && isInsideReplaced(line.from, replacedBlocks)) {
+  // Sort replacedBlocks once so the single line-scan below runs in O(N)
+  if (replacedBlocks.length > 1) {
+    replacedBlocks.sort((a, b) => a.from - b.from);
+  }
+  const existingReplacedCount = replacedBlocks.length;
+  const checkEmbedsOrCards = features.embeds || features.linkCards;
+  const wikilinkConfig = features.wikilink ? state.facet(wikilinkConfigFacet) : null;
+
+  // 3. Single-pass scan for Standalone URLs (Embed / Link Card) and Inline Syntax
+  let replacedCursor = 0;
+  let skipCursor = 0;
+  for (let l = 1; l <= doc.lines; l++) {
+    if (rawSourceLines.has(l)) continue;
+    const line = doc.line(l);
+    if (line.from === line.to) continue;
+
+    if (existingReplacedCount > 0) {
+      while (
+        replacedCursor < existingReplacedCount &&
+        replacedBlocks[replacedCursor].to < line.from
+      ) {
+        replacedCursor++;
+      }
+      if (
+        replacedCursor < existingReplacedCount &&
+        line.from >= replacedBlocks[replacedCursor].from
+      ) {
         continue;
       }
+    }
 
-      const trimmed = line.text.trim();
+    const text = line.text;
+
+    if (checkEmbedsOrCards && text.includes("http")) {
+      const trimmed = text.trim();
       if (
         (trimmed.startsWith("https://") || trimmed.startsWith("http://")) &&
         !/\s/.test(trimmed)
       ) {
         const embedInfo = features.embeds ? parseEmbedUrl(trimmed) : null;
-        if (!embedInfo && !features.linkCards) continue;
-        const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
-        if (!inSourceMode) {
-          replacedBlocks.push({ from: line.from, to: line.to });
-          decorations.push(
-            Decoration.replace({
-              widget: embedInfo
-                ? new EmbedWidget(trimmed, embedInfo, line.from, l)
-                : new LinkCardWidget(trimmed, line.from, l),
-              block: true,
-            }).range(line.from, line.to),
-          );
-        } else {
+        if (embedInfo || features.linkCards) {
+          const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
+          if (!inSourceMode) {
+            replacedBlocks.push({ from: line.from, to: line.to });
+            decorations.push(
+              Decoration.replace({
+                widget: embedInfo
+                  ? new EmbedWidget(trimmed, embedInfo, line.from, l)
+                  : new LinkCardWidget(trimmed, line.from, l),
+                block: true,
+              }).range(line.from, line.to),
+            );
+            continue;
+          }
           rawSourceLines.add(l);
           const targetEmbedH = sourceModeLines.get(l) ?? 0;
           decorations.push(
@@ -680,19 +730,11 @@ function buildLivePreview(
               attributes: targetEmbedH > 0 ? { style: `min-height: ${targetEmbedH}px` } : undefined,
             }).range(line.from),
           );
+          continue;
         }
       }
     }
 
-  // 4. Fast-path scan for Inline Math ($...$) and Footnotes ([^1])
-  for (let l = 1; l <= doc.lines; l++) {
-    if (rawSourceLines.has(l)) continue;
-    const line = doc.line(l);
-    if (replacedBlocks.length > 0 && isInsideReplaced(line.from, replacedBlocks)) {
-      continue;
-    }
-
-    const text = line.text;
     const hasDollar = features.math && text.includes("$");
     const hasFootnote = text.includes("[^");
     const hasWikilink = features.wikilink && text.includes("[[");
@@ -703,16 +745,19 @@ function buildLivePreview(
       continue;
     }
 
+    if (inlineSkipRanges.length > 0) {
+      skipCursor = advanceCursor(inlineSkipRanges, line.from, skipCursor);
+    }
+
     const isActive = activeLines.has(l);
 
-    if (hasWikilink) {
-      const wikilinkConfig = state.facet(wikilinkConfigFacet);
+    if (hasWikilink && wikilinkConfig) {
       WIKILINK_RE.lastIndex = 0;
       let wm: RegExpExecArray | null;
       while ((wm = WIKILINK_RE.exec(text)) !== null) {
         const wFrom = line.from + wm.index;
         const wTo = wFrom + wm[0].length;
-        if (overlapsAny(wFrom, wTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(wFrom, wTo, inlineSkipRanges, skipCursor)) continue;
         const target = wm[1].trim();
         const alias = wm[2];
         const exists = wikilinkConfig.resolve ? wikilinkConfig.resolve(target) : true;
@@ -745,7 +790,7 @@ function buildLivePreview(
       while ((hm = HIGHLIGHT_RE.exec(text)) !== null) {
         const hFrom = line.from + hm.index;
         const hTo = hFrom + hm[0].length;
-        if (overlapsAny(hFrom, hTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(hFrom, hTo, inlineSkipRanges, skipCursor)) continue;
         decorations.push(DECO_HIGHLIGHT.range(hFrom, hTo));
         if (!isActive) {
           decorations.push(DECO_HIDE.range(hFrom, hFrom + 2));
@@ -763,7 +808,7 @@ function buildLivePreview(
       while ((sm = SUP_RE.exec(text)) !== null) {
         const sFrom = line.from + sm.index;
         const sTo = sFrom + sm[0].length;
-        if (overlapsAny(sFrom, sTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(sFrom, sTo, inlineSkipRanges, skipCursor)) continue;
         decorations.push(DECO_SUP.range(sFrom, sTo));
         if (!isActive) {
           decorations.push(DECO_HIDE.range(sFrom, sFrom + 1));
@@ -781,7 +826,7 @@ function buildLivePreview(
       while ((bm = SUB_RE.exec(text)) !== null) {
         const bFrom = line.from + bm.index;
         const bTo = bFrom + bm[0].length;
-        if (overlapsAny(bFrom, bTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(bFrom, bTo, inlineSkipRanges, skipCursor)) continue;
         decorations.push(DECO_SUB.range(bFrom, bTo));
         if (!isActive) {
           decorations.push(DECO_HIDE.range(bFrom, bFrom + 1));
@@ -802,7 +847,7 @@ function buildLivePreview(
       while ((fm = FOOTNOTE_REF_RE.exec(text)) !== null) {
         const fFrom = line.from + fm.index;
         const fTo = fFrom + fm[0].length;
-        if (overlapsAny(fFrom, fTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(fFrom, fTo, inlineSkipRanges, skipCursor)) continue;
         decorations.push(DECO_FOOTNOTE_REF.range(fFrom, fTo));
       }
     }
@@ -813,7 +858,7 @@ function buildLivePreview(
       while ((m = INLINE_MATH_RE.exec(text)) !== null) {
         const mFrom = line.from + m.index;
         const mTo = mFrom + m[0].length;
-        if (overlapsAny(mFrom, mTo, inlineSkipRanges)) continue;
+        if (overlapsSorted(mFrom, mTo, inlineSkipRanges, skipCursor)) continue;
         if (!isActive) {
           decorations.push(
             Decoration.replace({
@@ -966,6 +1011,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
 
 export const blockSelectionPlugin = ViewPlugin.fromClass(
   class {
+    hadSelectedBlock = false;
     constructor(view: EditorView) {
       this.sync(view);
     }
@@ -976,24 +1022,32 @@ export const blockSelectionPlugin = ViewPlugin.fromClass(
     }
     sync(view: EditorView) {
       const { state } = view;
+      const anySelection = hasAnySelection(state);
+      if (!anySelection && !this.hadSelectedBlock) return;
+
       const { replacedBlocks } = state.field(livePreviewField);
       const widgets = view.contentDOM.querySelectorAll<HTMLElement>("[data-myedit-widget]");
+      let anySelectedBlock = false;
       widgets.forEach((el) => {
         let selected = false;
-        try {
-          const pos = view.posAtDOM(el);
-          for (let i = 0; i < replacedBlocks.length; i++) {
-            const b = replacedBlocks[i];
-            if (pos >= b.from && pos <= b.to) {
-              selected = isRangeSelected(state, b.from, b.to);
-              break;
+        if (anySelection) {
+          try {
+            const pos = view.posAtDOM(el);
+            for (let i = 0; i < replacedBlocks.length; i++) {
+              const b = replacedBlocks[i];
+              if (pos >= b.from && pos <= b.to) {
+                selected = isRangeSelected(state, b.from, b.to);
+                break;
+              }
             }
+          } catch {
+            selected = false;
           }
-        } catch {
-          selected = false;
         }
+        if (selected) anySelectedBlock = true;
         el.classList.toggle("myedit-block-selected", selected);
       });
+      this.hadSelectedBlock = anySelectedBlock;
     }
   },
 );
