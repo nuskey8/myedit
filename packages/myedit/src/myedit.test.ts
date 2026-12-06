@@ -8,6 +8,7 @@ import { describe, expect, test } from "vite-plus/test";
 import { markdownCommandsKeymap, slashCommandSource } from "./extensions/commands.ts";
 import {
   collectListIndentTargets,
+  compositionStateEffect,
   editorFocusedEffect,
   featuresConfigFacet,
   initialFocusFacet,
@@ -701,5 +702,140 @@ describe("collectListIndentTargets (hanging indent)", () => {
     expect(doc.slice(targets[1].textStartPos, state.doc.line(targets[1].lineNumber).to)).toBe(
       "indented continuation",
     );
+  });
+});
+
+describe("IME composition safety around closing delimiters", () => {
+  const focusedExtensions = [
+    markdown({ base: markdownLanguage, extensions: [GFM] }),
+    initialFocusFacet.of(true),
+    livePreviewField,
+  ];
+
+  function collectDecoSummary(state: EditorState) {
+    const classes: Array<{ from: number; to: number; cls: string }> = [];
+    const replaces: Array<{ from: number; to: number; hasWidget: boolean }> = [];
+    const lp = state.field(livePreviewField);
+    lp.decorations.between(0, state.doc.length, (from, to, value) => {
+      const cls = value.spec.class as string | undefined;
+      if (cls) classes.push({ from, to, cls });
+      if (value.spec.widget !== undefined || (from < to && !cls)) {
+        replaces.push({ from, to, hasWidget: Boolean(value.spec.widget) });
+      }
+    });
+    return { classes, replaces, lp };
+  }
+
+  test("keeps wikilink closing ]] active during IME composition and collapses after commit", () => {
+    const doc = "[[WikiLink]]";
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: focusedExtensions,
+    });
+
+    // Initially active at `]]` boundary
+    let summary = collectDecoSummary(state);
+    expect(summary.replaces.length).toBe(0);
+    expect(summary.classes.filter((c) => c.cls === "myedit-syntax-marker").length).toBe(2);
+
+    // Start IME composition right after `]]`
+    state = state.update({
+      changes: { from: doc.length, to: doc.length, insert: "あ" },
+      selection: EditorSelection.cursor(doc.length + 1),
+      userEvent: "input.type.compose.start",
+    }).state;
+
+    summary = collectDecoSummary(state);
+    expect(summary.lp.composing).toBe(true);
+    expect(summary.lp.composingRange).toEqual({ from: doc.length, to: doc.length + 1 });
+    // Markers must NOT collapse into DECO_HIDE while composing
+    expect(summary.replaces.length).toBe(0);
+    expect(
+      summary.classes.some((c) => c.from === 10 && c.to === 12 && c.cls === "myedit-syntax-marker"),
+    ).toBe(true);
+
+    // Commit IME composition
+    state = state.update({
+      effects: compositionStateEffect.of(false),
+    }).state;
+
+    summary = collectDecoSummary(state);
+    expect(summary.lp.composing).toBe(false);
+    expect(summary.lp.composingRange).toBeNull();
+    // Now `[[` and `]]` collapse cleanly
+    expect(summary.replaces).toEqual([
+      { from: 0, to: 2, hasWidget: false },
+      { from: 10, to: 12, hasWidget: false },
+    ]);
+  });
+
+  test("keeps strong, link, highlight, and inline math delimiters intact while composing right after them", () => {
+    const doc = "**bold** [lbl](https://example.com) ==hi== $x$";
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: focusedExtensions,
+    });
+
+    // Start composing directly after `$x$`
+    state = state.update({
+      changes: { from: doc.length, to: doc.length, insert: "は" },
+      selection: EditorSelection.cursor(doc.length + 1),
+      userEvent: "input.type.compose.start",
+    }).state;
+
+    let summary = collectDecoSummary(state);
+    // `$x$` must stay in math source mode rather than converting to MathWidget mid-composition
+    expect(summary.classes.some((c) => c.cls === "myedit-math-source")).toBe(true);
+    expect(summary.replaces.some((r) => r.hasWidget && r.from === doc.indexOf("$x$"))).toBe(false);
+
+    // Commit -> `$x$` renders as MathWidget
+    state = state.update({ effects: compositionStateEffect.of(false) }).state;
+    summary = collectDecoSummary(state);
+    expect(summary.replaces.some((r) => r.hasWidget && r.from === doc.indexOf("$x$"))).toBe(true);
+
+    // Also test composing right after `**bold**`
+    const boldEnd = "**bold**".length;
+    state = state.update({
+      selection: EditorSelection.cursor(boldEnd),
+    }).state;
+    state = state.update({
+      changes: { from: boldEnd, to: boldEnd, insert: "と" },
+      selection: EditorSelection.cursor(boldEnd + 1),
+      userEvent: "input.type.compose.start",
+    }).state;
+
+    summary = collectDecoSummary(state);
+    expect(summary.replaces.some((r) => r.from < boldEnd && r.to <= boldEnd)).toBe(false);
+  });
+
+  test("defers splitting inline tokens when closing delimiters are typed inside an active composition", () => {
+    const base = "[[テスト";
+    let state = EditorState.create({
+      doc: base,
+      selection: EditorSelection.cursor(base.length),
+      extensions: focusedExtensions,
+    });
+
+    // User types `]]です` in a single uncommitted IME session
+    state = state.update({
+      changes: { from: base.length, to: base.length, insert: "]]です" },
+      selection: EditorSelection.cursor(base.length + 4),
+      userEvent: "input.type.compose.start",
+    }).state;
+
+    let summary = collectDecoSummary(state);
+    expect(summary.classes.some((c) => c.cls === "myedit-wikilink")).toBe(false);
+    expect(summary.replaces.length).toBe(0);
+
+    // Once committed, WikiLink collapses cleanly
+    state = state.update({ effects: compositionStateEffect.of(false) }).state;
+    summary = collectDecoSummary(state);
+    expect(summary.classes.some((c) => c.cls === "myedit-wikilink")).toBe(true);
+    expect(summary.replaces).toEqual([
+      { from: 0, to: 2, hasWidget: false },
+      { from: 5, to: 7, hasWidget: false },
+    ]);
   });
 });

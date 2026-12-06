@@ -14,6 +14,7 @@ import { drawSelection, EditorView, keymap, placeholder as cmPlaceholder } from 
 import { GFM } from "@lezer/markdown";
 import {
   blockSelectionPlugin,
+  compositionSyncPlugin,
   editorFocusPlugin,
   featuresConfigFacet,
   initialFocusFacet,
@@ -167,6 +168,7 @@ export class MyEdit {
       initialFocusFacet.of(false),
       livePreviewField,
       listIndentPlugin,
+      compositionSyncPlugin,
       editorFocusPlugin,
       linkClickHandler,
       smoothMouseSelectionStyle,

@@ -217,6 +217,8 @@ export interface RangeSpan {
 
 const ATOMIC_MARKER = new (class extends RangeValue {})();
 
+export const compositionStateEffect = StateEffect.define<boolean>();
+
 interface LivePreviewState {
   decorations: DecorationSet;
   atomicRanges: RangeSet<RangeValue>;
@@ -228,36 +230,55 @@ interface LivePreviewState {
   sourceModeLines: Map<number, number>;
   sourceModeBlocks: Map<number, number>;
   hasFocus: boolean;
+  composing: boolean;
+  composingRange: RangeSpan | null;
+}
+
+function addInlineKeysForRange(
+  from: number,
+  to: number,
+  inlineTokens: RangeSpan[],
+  seen: Set<number>,
+): string {
+  let key = "";
+  let lo = 0;
+  let hi = inlineTokens.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (inlineTokens[mid].from <= to) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  for (let i = lo - 1; i >= 0; i--) {
+    const tok = inlineTokens[i];
+    if (tok.to >= from) {
+      if (!seen.has(i)) {
+        seen.add(i);
+        key += `${tok.from}-${tok.to},`;
+      }
+    } else if (tok.from < from - 512) {
+      break;
+    }
+  }
+  return key;
 }
 
 function getActiveInlineKey(
   state: EditorState,
   inlineTokens: RangeSpan[],
   hasFocus: boolean,
+  composingRange: RangeSpan | null = null,
 ): string {
   if (!hasFocus || inlineTokens.length === 0) return "";
   let key = "";
+  const seen = new Set<number>();
   for (const range of state.selection.ranges) {
-    // Binary search for first token with to >= range.from (tokens are sorted by from)
-    let lo = 0;
-    let hi = inlineTokens.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (inlineTokens[mid].from <= range.to) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    // Scan backwards from lo - 1 while tokens could overlap range.from
-    for (let i = lo - 1; i >= 0; i--) {
-      const tok = inlineTokens[i];
-      if (tok.to >= range.from) {
-        key += `${tok.from}-${tok.to},`;
-      } else if (tok.from < range.from - 512) {
-        break;
-      }
-    }
+    key += addInlineKeysForRange(range.from, range.to, inlineTokens, seen);
+  }
+  if (composingRange) {
+    key += addInlineKeysForRange(composingRange.from, composingRange.to, inlineTokens, seen);
   }
   return key;
 }
@@ -277,14 +298,37 @@ function getActiveLines(state: EditorState, hasFocus: boolean): { set: Set<numbe
   return { set, key };
 }
 
-function isRangeActive(state: EditorState, from: number, to: number, hasFocus = true): boolean {
+function isRangeActive(
+  state: EditorState,
+  from: number,
+  to: number,
+  hasFocus = true,
+  composingRange: RangeSpan | null = null,
+): boolean {
   if (!hasFocus) return false;
+  if (composingRange && composingRange.from <= to && composingRange.to >= from) {
+    return true;
+  }
   for (const range of state.selection.ranges) {
     if (range.from <= to && range.to >= from) {
       return true;
     }
   }
   return false;
+}
+
+function isClosingInComposition(
+  composingRange: RangeSpan | null,
+  closeFrom: number,
+  to: number,
+): boolean {
+  return composingRange !== null && composingRange.from < to && composingRange.to > closeFrom;
+}
+
+function rangesEqual(a: RangeSpan | null, b: RangeSpan | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.from === b.from && a.to === b.to;
 }
 
 function isRangeSelected(state: EditorState, from: number, to: number): boolean {
@@ -334,8 +378,12 @@ function buildLivePreview(
   activeLinesKey: string,
   sourceModeLines: Map<number, number>,
   hasFocus: boolean,
+  composing = false,
+  composingRange: RangeSpan | null = null,
 ): LivePreviewState {
-  const isActive = (from: number, to: number): boolean => isRangeActive(state, from, to, hasFocus);
+  const activeCompositionRange = composing ? composingRange : null;
+  const isActive = (from: number, to: number): boolean =>
+    isRangeActive(state, from, to, hasFocus, activeCompositionRange);
   const decorations: Range<Decoration>[] = [];
   const replacedBlocks: RangeSpan[] = [];
   const inlineTokens: RangeSpan[] = [];
@@ -580,6 +628,7 @@ function buildLivePreview(
 
       // --- Horizontal Rule ---
       if (name === "HorizontalRule") {
+        if (isClosingInComposition(activeCompositionRange, from, to)) return false;
         const line = doc.lineAt(from);
         if (!activeLines.has(line.number)) {
           decorations.push(Decoration.replace({ widget: new HrWidget(from) }).range(from, to));
@@ -675,6 +724,7 @@ function buildLivePreview(
 
       // --- Strong Emphasis ---
       if (name === "StrongEmphasis") {
+        if (isClosingInComposition(activeCompositionRange, to - 2, to)) return;
         inlineTokens.push({ from, to });
         decorations.push(DECO_STRONG.range(from, to));
         if (!isActive(from, to)) {
@@ -689,6 +739,7 @@ function buildLivePreview(
 
       // --- Emphasis ---
       if (name === "Emphasis") {
+        if (isClosingInComposition(activeCompositionRange, to - 1, to)) return;
         inlineTokens.push({ from, to });
         decorations.push(DECO_EM.range(from, to));
         if (!isActive(from, to)) {
@@ -703,6 +754,7 @@ function buildLivePreview(
 
       // --- Strikethrough ---
       if (name === "Strikethrough") {
+        if (isClosingInComposition(activeCompositionRange, to - 2, to)) return;
         inlineTokens.push({ from, to });
         decorations.push(DECO_STRIKE.range(from, to));
         if (!isActive(from, to)) {
@@ -718,11 +770,12 @@ function buildLivePreview(
       // --- Inline Code ---
       if (name === "InlineCode") {
         inlineSkipRanges.push({ from, to });
-        inlineTokens.push({ from, to });
-        decorations.push(DECO_INLINE_CODE.range(from, to));
         const text = doc.sliceString(from, to);
         const tickMatch = /^`+/.exec(text);
         const tickLen = tickMatch ? tickMatch[0].length : 1;
+        if (isClosingInComposition(activeCompositionRange, to - tickLen, to)) return false;
+        inlineTokens.push({ from, to });
+        decorations.push(DECO_INLINE_CODE.range(from, to));
         if (to - from > tickLen * 2) {
           if (!isActive(from, to)) {
             decorations.push(DECO_HIDE.range(from, from + tickLen));
@@ -743,6 +796,9 @@ function buildLivePreview(
           const labelLen = linkMatch[1].length;
           const safeHref = sanitizeHref(linkMatch[2].trim());
           inlineSkipRanges.push({ from: from + 1 + labelLen, to });
+          if (isClosingInComposition(activeCompositionRange, from + 1 + labelLen, to)) {
+            return false;
+          }
           inlineTokens.push({ from, to });
           decorations.push(
             (safeHref
@@ -761,6 +817,7 @@ function buildLivePreview(
       // --- Autolinks ---
       if (name === "URL") {
         inlineSkipRanges.push({ from, to });
+        if (isClosingInComposition(activeCompositionRange, to - 1, to)) return;
         const safeHref = sanitizeHref(doc.sliceString(from, to).trim());
         decorations.push(
           (safeHref
@@ -773,6 +830,7 @@ function buildLivePreview(
 
       // --- Images (stay preview unless toggled to source mode via code button) ---
       if (name === "Image") {
+        if (isClosingInComposition(activeCompositionRange, from, to)) return false;
         const line = doc.lineAt(from);
         const raw = doc.sliceString(from, to);
         const imgMatch = /^!\[([^\]]*)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
@@ -888,6 +946,7 @@ function buildLivePreview(
         const wFrom = line.from + wm.index;
         const wTo = wFrom + wm[0].length;
         if (overlapsSorted(wFrom, wTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, wTo - 2, wTo)) continue;
         inlineTokens.push({ from: wFrom, to: wTo });
         const target = wm[1].trim();
         const alias = wm[2];
@@ -922,6 +981,7 @@ function buildLivePreview(
         const hFrom = line.from + hm.index;
         const hTo = hFrom + hm[0].length;
         if (overlapsSorted(hFrom, hTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, hTo - 2, hTo)) continue;
         inlineTokens.push({ from: hFrom, to: hTo });
         decorations.push(DECO_HIGHLIGHT.range(hFrom, hTo));
         if (!isActive(hFrom, hTo)) {
@@ -941,6 +1001,7 @@ function buildLivePreview(
         const sFrom = line.from + sm.index;
         const sTo = sFrom + sm[0].length;
         if (overlapsSorted(sFrom, sTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, sTo - 1, sTo)) continue;
         inlineTokens.push({ from: sFrom, to: sTo });
         decorations.push(DECO_SUP.range(sFrom, sTo));
         if (!isActive(sFrom, sTo)) {
@@ -960,6 +1021,7 @@ function buildLivePreview(
         const bFrom = line.from + bm.index;
         const bTo = bFrom + bm[0].length;
         if (overlapsSorted(bFrom, bTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, bTo - 1, bTo)) continue;
         inlineTokens.push({ from: bFrom, to: bTo });
         decorations.push(DECO_SUB.range(bFrom, bTo));
         if (!isActive(bFrom, bTo)) {
@@ -982,6 +1044,7 @@ function buildLivePreview(
         const fFrom = line.from + fm.index;
         const fTo = fFrom + fm[0].length;
         if (overlapsSorted(fFrom, fTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, fTo - 1, fTo)) continue;
         decorations.push(DECO_FOOTNOTE_REF.range(fFrom, fTo));
       }
     }
@@ -993,6 +1056,7 @@ function buildLivePreview(
         const mFrom = line.from + m.index;
         const mTo = mFrom + m[0].length;
         if (overlapsSorted(mFrom, mTo, inlineSkipRanges, skipCursor)) continue;
+        if (isClosingInComposition(activeCompositionRange, mTo - 1, mTo)) continue;
         inlineTokens.push({ from: mFrom, to: mTo });
         if (!isActive(mFrom, mTo)) {
           decorations.push(
@@ -1022,10 +1086,12 @@ function buildLivePreview(
     inlineTokens,
     rawSourceLines,
     activeLinesKey,
-    activeInlineKey: getActiveInlineKey(state, inlineTokens, hasFocus),
+    activeInlineKey: getActiveInlineKey(state, inlineTokens, hasFocus, activeCompositionRange),
     sourceModeLines,
     sourceModeBlocks,
     hasFocus,
+    composing,
+    composingRange: activeCompositionRange,
   };
 }
 
@@ -1117,6 +1183,22 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     let nextSourceMode = prev.sourceModeLines;
     let sourceToggled = false;
     let nextHasFocus = prev.hasFocus;
+    let nextComposing = prev.composing;
+    let nextComposingRange = prev.composingRange
+      ? {
+          from: tr.changes.mapPos(prev.composingRange.from, -1),
+          to: tr.changes.mapPos(prev.composingRange.to, 1),
+        }
+      : null;
+
+    if (nextComposingRange) {
+      const docLen = tr.state.doc.length;
+      const from = Math.max(0, Math.min(nextComposingRange.from, docLen));
+      const to = Math.max(from, Math.min(nextComposingRange.to, docLen));
+      nextComposingRange = { from, to };
+    }
+
+    let compositionChanged = false;
     for (const effect of tr.effects) {
       if (effect.is(editorFocusedEffect)) {
         nextHasFocus = effect.value;
@@ -1128,27 +1210,83 @@ export const livePreviewField = StateField.define<LivePreviewState>({
           nextSourceMode.set(effect.value.line, effect.value.height);
         }
         sourceToggled = true;
+      } else if (effect.is(compositionStateEffect)) {
+        if (nextComposing !== effect.value) {
+          compositionChanged = true;
+        }
+        nextComposing = effect.value;
+        if (!nextComposing && nextComposingRange !== null) {
+          nextComposingRange = null;
+          compositionChanged = true;
+        }
       }
     }
 
+    const isComposeEvent = tr.isUserEvent("input.type.compose");
+    if (isComposeEvent) {
+      if (!nextComposing) compositionChanged = true;
+      nextComposing = true;
+      let minFrom = nextComposingRange ? nextComposingRange.from : Infinity;
+      let maxTo = nextComposingRange ? nextComposingRange.to : -Infinity;
+      tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+        if (fromB < minFrom) minFrom = fromB;
+        if (toB > maxTo) maxTo = toB;
+      });
+      if (minFrom === Infinity) {
+        const sel = tr.state.selection.main;
+        minFrom = sel.from;
+        maxTo = sel.to;
+      }
+      const nextRange = { from: minFrom, to: maxTo };
+      if (!rangesEqual(nextRange, nextComposingRange)) {
+        compositionChanged = true;
+      }
+      nextComposingRange = nextRange;
+    } else if (nextComposing && tr.isUserEvent("input")) {
+      nextComposing = false;
+      nextComposingRange = null;
+      compositionChanged = true;
+    }
+
     const focusChanged = nextHasFocus !== prev.hasFocus;
-    if (focusChanged && !nextHasFocus && nextSourceMode.size > 0) {
-      nextSourceMode = new Map();
+    if (focusChanged && !nextHasFocus) {
+      if (nextComposing) {
+        nextComposing = false;
+        nextComposingRange = null;
+        compositionChanged = true;
+      }
+      if (nextSourceMode.size > 0) {
+        nextSourceMode = new Map();
+      }
     }
 
     if (
       focusChanged ||
       sourceToggled ||
+      compositionChanged ||
       tr.docChanged ||
       tr.startState.readOnly !== tr.state.readOnly
     ) {
       const { set, key } = getActiveLines(tr.state, nextHasFocus);
-      return buildLivePreview(tr.state, set, key, nextSourceMode, nextHasFocus);
+      return buildLivePreview(
+        tr.state,
+        set,
+        key,
+        nextSourceMode,
+        nextHasFocus,
+        nextComposing,
+        nextComposingRange,
+      );
     }
     if (tr.selection) {
       const { set, key } = getActiveLines(tr.state, nextHasFocus);
       if (key === prev.activeLinesKey) {
-        const nextInlineKey = getActiveInlineKey(tr.state, prev.inlineTokens, nextHasFocus);
+        const nextInlineKey = getActiveInlineKey(
+          tr.state,
+          prev.inlineTokens,
+          nextHasFocus,
+          nextComposing ? nextComposingRange : null,
+        );
         if (nextInlineKey === prev.activeInlineKey) {
           return prev;
         }
@@ -1168,7 +1306,15 @@ export const livePreviewField = StateField.define<LivePreviewState>({
         }
         nextSourceMode = filtered;
       }
-      return buildLivePreview(tr.state, set, key, nextSourceMode, nextHasFocus);
+      return buildLivePreview(
+        tr.state,
+        set,
+        key,
+        nextSourceMode,
+        nextHasFocus,
+        nextComposing,
+        nextComposingRange,
+      );
     }
     return prev;
   },
@@ -1177,6 +1323,51 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
 });
+
+/**
+ * Synchronizes IME composition end back into `livePreviewField` after CodeMirror's
+ * own microtask flush completes, so syntax markers collapse cleanly once committed.
+ */
+export const compositionSyncPlugin = ViewPlugin.fromClass(
+  class {
+    destroyed = false;
+    private endScheduled = false;
+    constructor(private readonly view: EditorView) {}
+
+    update(update: ViewUpdate) {
+      const lp = update.state.field(livePreviewField, false);
+      if (lp?.composing && !update.view.compositionStarted) {
+        this.scheduleCompositionEnd();
+      }
+    }
+
+    scheduleCompositionEnd() {
+      if (this.endScheduled || this.destroyed) return;
+      this.endScheduled = true;
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          this.endScheduled = false;
+          if (this.destroyed) return;
+          const lp = this.view.state.field(livePreviewField, false);
+          if (lp?.composing && !this.view.compositionStarted) {
+            this.view.dispatch({ effects: compositionStateEffect.of(false) });
+          }
+        });
+      });
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+  },
+  {
+    eventObservers: {
+      compositionend() {
+        this.scheduleCompositionEnd();
+      },
+    },
+  },
+);
 
 export interface ListIndentTarget {
   lineNumber: number;
