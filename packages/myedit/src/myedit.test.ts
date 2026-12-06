@@ -7,6 +7,7 @@ import { GFM } from "@lezer/markdown";
 import { describe, expect, test } from "vite-plus/test";
 import { markdownCommandsKeymap, slashCommandSource } from "./extensions/commands.ts";
 import {
+  collectListIndentTargets,
   editorFocusedEffect,
   featuresConfigFacet,
   initialFocusFacet,
@@ -608,5 +609,97 @@ describe("YAML frontmatter detection, parsing, serialization & live preview", ()
       extensions: [...baseExtensions, featuresConfigFacet.of({ frontmatter: false })],
     });
     expect(state.field(livePreviewField).replacedBlocks.length).toBe(0);
+  });
+});
+
+describe("collectListIndentTargets (hanging indent)", () => {
+  const baseExtensions = [
+    yamlFrontmatter({
+      content: markdown({ base: markdownLanguage, extensions: [GFM] }),
+    }),
+    initialFocusFacet.of(false),
+    livePreviewField,
+  ];
+
+  test("identifies text start positions for bullet, nested, ordered, task, and quoted lists", () => {
+    const doc = [
+      "- Unordered item",
+      "    * Nested item",
+      "1. Ordered first",
+      "10. Ordered tenth",
+      "- [ ] Todo task",
+      "- [x] Done task",
+      "-   Multi-space item",
+      "- **Bold** start",
+      "> - Quoted list item",
+    ].join("\n");
+
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const targets = collectListIndentTargets(state, [{ from: 0, to: doc.length }]);
+
+    expect(targets.length).toBe(9);
+
+    const textAt = (idx: number) =>
+      doc.slice(targets[idx].textStartPos, state.doc.line(targets[idx].lineNumber).to);
+
+    expect(textAt(0)).toBe("Unordered item");
+    expect(textAt(1)).toBe("Nested item");
+    expect(textAt(2)).toBe("Ordered first");
+    expect(textAt(3)).toBe("Ordered tenth");
+    expect(textAt(4)).toBe("Todo task");
+    expect(textAt(5)).toBe("Done task");
+    expect(textAt(6)).toBe("Multi-space item");
+    expect(textAt(7)).toBe("**Bold** start");
+    expect(textAt(8)).toBe("Quoted list item");
+
+    // Different ordered digit widths produce distinct cacheKeys
+    expect(targets[2].cacheKey).not.toBe(targets[3].cacheKey);
+    // Unordered preview tasks share the same cacheKey regardless of [ ] vs [x]
+    expect(targets[4].cacheKey).toBe(targets[5].cacheKey);
+  });
+
+  test("shares cacheKey across equivalent preview bullets and differentiates active line", () => {
+    const doc = ["- first", "* second", "+ third"].join("\n");
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(2),
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        initialFocusFacet.of(true),
+        livePreviewField,
+      ],
+    });
+
+    const targets = collectListIndentTargets(state, [{ from: 0, to: doc.length }]);
+    expect(targets.length).toBe(3);
+    // Line 1 is active (`-`), lines 2 and 3 are preview (`*` and `+` both render as `•`)
+    expect(targets[0].cacheKey).not.toBe(targets[1].cacheKey);
+    expect(targets[1].cacheKey).toBe(targets[2].cacheKey);
+  });
+
+  test("handles indented continuation lines while ignoring lazy continuations, code blocks, and frontmatter", () => {
+    const doc = [
+      "---",
+      "tags:",
+      "  - yaml-item",
+      "---",
+      "",
+      "- parent line",
+      "  indented continuation",
+      "lazy continuation",
+      "",
+      "```markdown",
+      "- code fence item",
+      "```",
+    ].join("\n");
+
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const targets = collectListIndentTargets(state, [{ from: 0, to: doc.length }]);
+
+    const lines = targets.map((t) => state.doc.line(t.lineNumber).text);
+    expect(lines).toEqual(["- parent line", "  indented continuation"]);
+    expect(doc.slice(targets[1].textStartPos, state.doc.line(targets[1].lineNumber).to)).toBe(
+      "indented continuation",
+    );
   });
 });

@@ -7,6 +7,7 @@ import {
   type Range,
   RangeSet,
   RangeValue,
+  StateEffect,
   StateField,
 } from "@codemirror/state";
 import {
@@ -221,6 +222,7 @@ interface LivePreviewState {
   atomicRanges: RangeSet<RangeValue>;
   replacedBlocks: RangeSpan[];
   inlineTokens: RangeSpan[];
+  rawSourceLines: Set<number>;
   activeLinesKey: string;
   activeInlineKey: string;
   sourceModeLines: Map<number, number>;
@@ -1018,6 +1020,7 @@ function buildLivePreview(
     ),
     replacedBlocks,
     inlineTokens,
+    rawSourceLines,
     activeLinesKey,
     activeInlineKey: getActiveInlineKey(state, inlineTokens, hasFocus),
     sourceModeLines,
@@ -1174,6 +1177,394 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
 });
+
+export interface ListIndentTarget {
+  lineNumber: number;
+  lineFrom: number;
+  prefixEnd: number;
+  textStartPos: number;
+  cacheKey: string;
+}
+
+const listIndentUpdatedEffect = StateEffect.define<void>();
+const LIST_INDENT_MEASURE_KEY = Symbol("myedit-list-indent");
+const LIST_INDENT_CACHE_LIMIT = 500;
+
+/**
+ * Collects list item lines (and indented list continuation lines) within `ranges`
+ * along with the exact document position where wrapped lines should align.
+ */
+export function collectListIndentTargets(
+  state: EditorState,
+  ranges: readonly { from: number; to: number }[],
+): ListIndentTarget[] {
+  if (ranges.length === 0) return [];
+
+  const doc = state.doc;
+  const tree = syntaxTree(state);
+  const liveState = state.field(livePreviewField, false);
+  const replacedBlocks = liveState?.replacedBlocks ?? [];
+  const rawSourceLines = liveState?.rawSourceLines;
+  const hasFocus = liveState?.hasFocus ?? false;
+
+  const activeLines = new Set<number>();
+  if (hasFocus) {
+    for (const r of state.selection.ranges) {
+      const start = doc.lineAt(r.from).number;
+      const end = doc.lineAt(r.to).number;
+      for (let l = start; l <= end; l++) activeLines.add(l);
+    }
+  }
+
+  const isSuppressedLine = (lineNumber: number, lineFrom: number): boolean => {
+    if (rawSourceLines?.has(lineNumber)) return true;
+    if (replacedBlocks.length === 0) return false;
+    let lo = 0;
+    let hi = replacedBlocks.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      const b = replacedBlocks[mid];
+      if (lineFrom < b.from) {
+        hi = mid - 1;
+      } else if (lineFrom > b.to) {
+        lo = mid + 1;
+      } else {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const targets: ListIndentTarget[] = [];
+  const seenLines = new Set<number>();
+
+  for (const range of ranges) {
+    const scanFrom = doc.lineAt(range.from).from;
+    const scanTo = doc.lineAt(range.to).to;
+
+    tree.iterate({
+      from: scanFrom,
+      to: scanTo,
+      enter(node) {
+        const { name, from, to } = node;
+        if (
+          name === "FencedCode" ||
+          name === "CodeBlock" ||
+          name === "Frontmatter" ||
+          name === "Table"
+        ) {
+          return false;
+        }
+
+        if (name === "ListMark") {
+          const line = doc.lineAt(from);
+          if (seenLines.has(line.number) || isSuppressedLine(line.number, line.from)) return;
+          seenLines.add(line.number);
+
+          const nextSib = node.node.nextSibling;
+          const taskMarker = nextSib?.name === "Task" ? nextSib.getChild("TaskMarker") : null;
+          const validTaskMarker = taskMarker && taskMarker.to <= line.to ? taskMarker : null;
+          const prefixEnd = validTaskMarker ? validTaskMarker.to : to;
+
+          const text = line.text;
+          let offsetInLine = prefixEnd - line.from;
+          while (
+            offsetInLine < text.length &&
+            (text[offsetInLine] === " " || text[offsetInLine] === "\t")
+          ) {
+            offsetInLine++;
+          }
+
+          const textStartPos = line.from + offsetInLine;
+          if (textStartPos <= line.from) return;
+
+          let headingLevel = 0;
+          if (nextSib?.name.startsWith("ATXHeading")) {
+            const lvl = Number(nextSib.name.slice("ATXHeading".length));
+            if (lvl >= 1 && lvl <= 6) headingLevel = lvl;
+          }
+
+          const isLineActive = activeLines.has(line.number);
+          const beforeMark = text.slice(0, from - line.from);
+          const markText = doc.sliceString(from, to);
+          const isBullet = markText === "-" || markText === "*" || markText === "+";
+          const trailingSpaces = text.slice(prefixEnd - line.from, offsetInLine);
+
+          let markerKind: string;
+          if (validTaskMarker) {
+            markerKind = isLineActive
+              ? `task-active:${markText}:${doc.sliceString(to, validTaskMarker.to)}`
+              : "task-preview";
+          } else if (isBullet) {
+            markerKind = isLineActive ? `bullet-active:${markText}` : "bullet-preview";
+          } else {
+            markerKind = `ordered:${markText}`;
+          }
+
+          targets.push({
+            lineNumber: line.number,
+            lineFrom: line.from,
+            prefixEnd,
+            textStartPos,
+            cacheKey: `${isLineActive ? "A" : "P"}|${beforeMark}|${markerKind}|${trailingSpaces}|h${headingLevel}`,
+          });
+          return;
+        }
+
+        if (name === "Paragraph" && node.node.parent?.name === "ListItem") {
+          const startLine = Math.max(doc.lineAt(from).number, doc.lineAt(scanFrom).number);
+          const endLine = Math.min(doc.lineAt(to).number, doc.lineAt(scanTo).number);
+          for (let l = startLine; l <= endLine; l++) {
+            if (seenLines.has(l)) continue;
+            const line = doc.line(l);
+            if (isSuppressedLine(l, line.from)) continue;
+            seenLines.add(l);
+
+            const text = line.text;
+            const quoteMatch = /^>\s?/.exec(text);
+            const baseOffset = quoteMatch ? quoteMatch[0].length : 0;
+            let offset = baseOffset;
+            while (offset < text.length && (text[offset] === " " || text[offset] === "\t")) {
+              offset++;
+            }
+
+            if (offset > baseOffset && offset < text.length) {
+              const isLineActive = activeLines.has(l);
+              targets.push({
+                lineNumber: l,
+                lineFrom: line.from,
+                prefixEnd: line.from + baseOffset,
+                textStartPos: line.from + offset,
+                cacheKey: `cont|${isLineActive ? "A" : "P"}|${text.slice(0, offset)}`,
+              });
+            }
+          }
+        }
+      },
+    });
+  }
+
+  return targets;
+}
+
+function measureListTargetIndent(
+  view: EditorView,
+  target: ListIndentTarget,
+  scaleX: number,
+  maxIndent: number,
+): number | null {
+  const lineOriginCoords = view.coordsAtPos(target.lineFrom, 1);
+
+  let lineLeft: number | null = null;
+  try {
+    const domPos = view.domAtPos(target.lineFrom, 1);
+    const baseEl =
+      domPos.node.nodeType === 3 ? domPos.node.parentElement : (domPos.node as HTMLElement | null);
+    const lineEl = baseEl?.closest<HTMLElement>(".cm-line");
+    if (lineEl) {
+      const rect = lineEl.getBoundingClientRect();
+      const borderLeft =
+        lineEl.clientLeft > 0
+          ? parseFloat(getComputedStyle(lineEl).borderLeftWidth) || lineEl.clientLeft
+          : 0;
+      lineLeft = rect.left + borderLeft;
+    }
+  } catch {
+    lineLeft = null;
+  }
+  if (lineLeft === null) {
+    if (!lineOriginCoords) return null;
+    lineLeft = lineOriginCoords.left;
+  }
+
+  let textCoords = view.coordsAtPos(target.textStartPos, 1);
+  if (!textCoords) return null;
+
+  // If the first word after the marker wrapped onto line 2 (e.g., a long URL),
+  // fall back to the end of the prefix whitespace on line 1 so alignment stays intact.
+  if (lineOriginCoords && textCoords.top >= lineOriginCoords.bottom - 1) {
+    const preWrapCoords =
+      target.textStartPos > target.prefixEnd ? view.coordsAtPos(target.textStartPos, -1) : null;
+    if (preWrapCoords && preWrapCoords.top < lineOriginCoords.bottom - 1) {
+      textCoords = preWrapCoords;
+    } else {
+      const markerEndCoords =
+        target.prefixEnd > target.lineFrom ? view.coordsAtPos(target.prefixEnd, 1) : null;
+      if (!markerEndCoords || markerEndCoords.top >= lineOriginCoords.bottom - 1) {
+        return null;
+      }
+      textCoords = markerEndCoords;
+    }
+  }
+
+  const rawPx = (textCoords.left - lineLeft) / scaleX;
+  if (!Number.isFinite(rawPx) || rawPx <= 0.5) return null;
+
+  const px = Math.round(Math.min(rawPx, maxIndent) * 10) / 10;
+  return px > 0.5 ? px : null;
+}
+
+interface MeasuredIndentEntry {
+  lineNumber: number;
+  cacheKey: string;
+  px: number | null;
+}
+
+/**
+ * Aligns wrapped lines of list items with the start of their text content by measuring
+ * the rendered marker + indentation width via CodeMirror's layout measurement cycle.
+ */
+export const listIndentPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet = Decoration.none;
+    private readonly cache = new Map<string, number>();
+    private appliedIndents = new Map<number, number>();
+    private targets: ListIndentTarget[] = [];
+    private targetsSignature = "";
+    private destroyed = false;
+    private pendingDispatch = false;
+    private readonly measureReq = {
+      key: LIST_INDENT_MEASURE_KEY,
+      read: (view: EditorView): MeasuredIndentEntry[] | null => {
+        if (this.destroyed || this.targets.length === 0) return null;
+        const contentWidth = view.contentDOM.clientWidth;
+        if (contentWidth <= 0) return null;
+        const scaleX = view.scaleX || 1;
+        const maxIndent = Math.min(contentWidth * 0.75, Math.max(0, contentWidth - 48));
+        if (maxIndent <= 0.5) return null;
+
+        return this.targets.map((target) => ({
+          lineNumber: target.lineNumber,
+          cacheKey: target.cacheKey,
+          px: measureListTargetIndent(view, target, scaleX, maxIndent),
+        }));
+      },
+      write: (entries: MeasuredIndentEntry[] | null, view: EditorView): void => {
+        if (this.destroyed || !entries) return;
+
+        if (this.cache.size > LIST_INDENT_CACHE_LIMIT) {
+          this.cache.clear();
+        }
+
+        let changed = false;
+        const seen = new Set<number>();
+        for (const entry of entries) {
+          seen.add(entry.lineNumber);
+          if (entry.px !== null) {
+            this.cache.set(entry.cacheKey, entry.px);
+          } else {
+            this.cache.delete(entry.cacheKey);
+          }
+
+          const prev = this.appliedIndents.get(entry.lineNumber) ?? null;
+          if (prev === null && entry.px === null) continue;
+          if (prev === null || entry.px === null || Math.abs(prev - entry.px) >= 0.2) {
+            changed = true;
+          }
+        }
+
+        if (!changed) {
+          for (const lineNum of this.appliedIndents.keys()) {
+            if (!seen.has(lineNum)) {
+              changed = true;
+              break;
+            }
+          }
+        }
+
+        if (changed && !this.pendingDispatch) {
+          this.pendingDispatch = true;
+          queueMicrotask(() => {
+            this.pendingDispatch = false;
+            if (!this.destroyed) {
+              view.dispatch({ effects: listIndentUpdatedEffect.of(undefined) });
+            }
+          });
+        }
+      },
+    };
+
+    constructor(view: EditorView) {
+      this.syncTargets(view.state, view.visibleRanges);
+      if (this.targets.length > 0) {
+        view.requestMeasure(this.measureReq);
+      }
+    }
+
+    update(update: ViewUpdate) {
+      const isOwnUpdate = update.transactions.some((tr) =>
+        tr.effects.some((e) => e.is(listIndentUpdatedEffect)),
+      );
+      if (
+        isOwnUpdate &&
+        !update.docChanged &&
+        !update.viewportChanged &&
+        !update.geometryChanged &&
+        !update.selectionSet
+      ) {
+        this.rebuildDecorations();
+        return;
+      }
+
+      if (update.geometryChanged) {
+        this.cache.clear();
+      }
+
+      const prevSignature = this.targetsSignature;
+      this.syncTargets(update.state, update.view.visibleRanges);
+
+      if (this.targets.length === 0) return;
+
+      const hasUncached = this.targets.some((t) => !this.cache.has(t.cacheKey));
+      if (
+        update.docChanged ||
+        update.viewportChanged ||
+        update.geometryChanged ||
+        this.targetsSignature !== prevSignature ||
+        hasUncached
+      ) {
+        update.view.requestMeasure(this.measureReq);
+      }
+    }
+
+    private syncTargets(
+      state: EditorState,
+      visibleRanges: readonly { from: number; to: number }[],
+    ): void {
+      this.targets = collectListIndentTargets(state, visibleRanges);
+      this.targetsSignature = this.targets
+        .map((t) => `${t.lineNumber}:${t.textStartPos}:${t.cacheKey}`)
+        .join(";");
+      this.rebuildDecorations();
+    }
+
+    private rebuildDecorations(): void {
+      const decos: Range<Decoration>[] = [];
+      const nextApplied = new Map<number, number>();
+      for (const target of this.targets) {
+        const px = this.cache.get(target.cacheKey);
+        if (px !== undefined && px > 0) {
+          nextApplied.set(target.lineNumber, px);
+          decos.push(
+            Decoration.line({
+              class: "myedit-list-line",
+              attributes: { style: `--myedit-list-indent: ${px}px` },
+            }).range(target.lineFrom),
+          );
+        }
+      }
+      this.appliedIndents = nextApplied;
+      this.decorations = Decoration.set(decos, true);
+    }
+
+    destroy() {
+      this.destroyed = true;
+    }
+  },
+  {
+    decorations: (v) => v.decorations,
+  },
+);
 
 export const editorFocusPlugin = ViewPlugin.fromClass(
   class {
