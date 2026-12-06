@@ -1,6 +1,6 @@
 {
   "name": "@myedit/preact",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Preact adapter for myedit Markdown Editor",
   "keywords": [
     "editor",
@@ -43,7 +43,7 @@
     "preact": "^10.26.4"
   },
   "peerDependencies": {
-    "@myedit/core": "^0.2.0",
+    "@myedit/core": "^0.2.1",
     "preact": ">=10"
   }
 }
