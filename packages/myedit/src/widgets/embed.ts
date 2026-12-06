@@ -1,4 +1,5 @@
 import { EditorView, WidgetType } from "@codemirror/view";
+import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 export interface EmbedInfo {
@@ -246,6 +247,7 @@ export class EmbedWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "myedit-embed-block myedit-hover-block";
+    indentBlockWidget(wrapper, view.state, this.pos);
     wrapper.setAttribute("data-myedit-widget", "embed");
 
     if (typeof ResizeObserver !== "undefined") {

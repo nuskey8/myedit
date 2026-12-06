@@ -1,5 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { render } from "pele";
+import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 const MAX_CACHE_SIZE = 128;
@@ -40,6 +41,7 @@ export class MermaidWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "myedit-mermaid-block myedit-hover-block pele";
+    indentBlockWidget(wrapper, view.state, this.blockFrom);
     wrapper.setAttribute("data-myedit-widget", "mermaid");
 
     const trimmed = this.code.trim();

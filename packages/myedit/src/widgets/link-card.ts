@@ -2,6 +2,7 @@ import { type EditorView, WidgetType } from "@codemirror/view";
 import OCTICON_FORK_SVG from "../assets/icons/octicons/repo-forked.svg";
 import OCTICON_REPO_SVG from "../assets/icons/octicons/repo.svg";
 import OCTICON_STAR_SVG from "../assets/icons/octicons/star.svg";
+import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 interface GitHubRepoData {
@@ -157,6 +158,7 @@ export class LinkCardWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "myedit-linkcard-block myedit-hover-block";
+    indentBlockWidget(wrapper, view.state, this.pos);
     wrapper.setAttribute("data-myedit-widget", "linkcard");
 
     const gh = parseGitHubRepo(this.url);

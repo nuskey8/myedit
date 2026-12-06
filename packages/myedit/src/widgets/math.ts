@@ -1,5 +1,6 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import katex from "katex";
+import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
 
 const MAX_CACHE_SIZE = 256;
@@ -46,6 +47,7 @@ export class MathWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const el = document.createElement(this.displayMode ? "div" : "span");
     el.className = this.displayMode ? "myedit-math-block myedit-hover-block" : "myedit-math-inline";
+    if (this.displayMode) indentBlockWidget(el, view.state, this.pos);
     el.setAttribute("data-myedit-widget", "math");
 
     try {

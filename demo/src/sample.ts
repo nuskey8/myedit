@@ -30,6 +30,13 @@ rating: 5
 
 - Unordered item 1
     - Nested item 1-1
+
+        \`\`\`rust
+        println!("Hello from a nested code block");
+        \`\`\`
+
+        > A blockquote inside a nested list item.
+
     - Nested item 1-2
 - Unordered item 2
 

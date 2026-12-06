@@ -40,6 +40,7 @@ import { LinkCardWidget } from "../widgets/link-card.ts";
 import { MathWidget } from "../widgets/math.ts";
 import { MermaidWidget } from "../widgets/mermaid.ts";
 import { sanitizeHref, TableWidget } from "../widgets/table.ts";
+import { blockIndentColumns } from "./block-indent.ts";
 import { editorFocusedEffect, toggleSourceModeEffect } from "./source-toggle.ts";
 
 export { editorFocusedEffect };
@@ -132,8 +133,6 @@ const DECO_FOOTNOTE_REF = Decoration.mark({ class: "myedit-footnote-ref" });
 const DECO_FOOTNOTE_DEF_LINE = Decoration.line({ class: "myedit-footnote-def" });
 const DECO_TASK_DONE_LINE = Decoration.line({ class: "myedit-task-done" });
 const DECO_FENCE_HIDDEN = Decoration.mark({ class: "myedit-codeblock-fence-hidden" });
-const DECO_MATH_SOURCE_LINE = Decoration.line({ class: "myedit-math-source-line" });
-const DECO_TABLE_SOURCE_LINE = Decoration.line({ class: "myedit-table-source-line" });
 const DECO_FM_SOURCE_LINE = Decoration.line({ class: "myedit-frontmatter-source-line" });
 const DECO_FM_SOURCE_BEGIN = Decoration.line({
   class: "myedit-frontmatter-source-line myedit-frontmatter-begin",
@@ -395,6 +394,16 @@ function buildLivePreview(
   const rawSourceLines = new Set<number>();
   const sourceModeBlocks = new Map<number, number>();
   const doc = state.doc;
+  const blockLine = (className: string, lineFrom: number, prefix: string, style = "") => {
+    const columns = blockIndentColumns(state, prefix);
+    return Decoration.line({
+      class: className,
+      attributes:
+        columns || style
+          ? { style: `--myedit-block-indent-columns: ${columns};${style}` }
+          : undefined,
+    }).range(lineFrom);
+  };
   const features = state.facet(featuresConfigFacet);
   const tree = syntaxTree(state);
 
@@ -494,7 +503,7 @@ function buildLivePreview(
             for (let ml = mathStartLine; ml <= l; ml++) {
               rawSourceLines.add(ml);
               const mLine = doc.line(ml);
-              decorations.push(DECO_MATH_SOURCE_LINE.range(mLine.from));
+              decorations.push(blockLine("myedit-math-source-line", mLine.from, startLineObj.text));
               addRegexHighlights(decorations, mLine.from, mLine.text, "tex");
             }
           }
@@ -506,10 +515,28 @@ function buildLivePreview(
 
   // 2. Walk Lezer Markdown syntax tree
   const mathBlockCount = replacedBlocks.length;
+  const continuationGuides = new Map<number, number[]>();
+  const listMarkerLines = new Set<number>();
   let mathBlockCursor = 0;
   tree.iterate({
     enter(node) {
       const { from, to, name } = node;
+      if (name === "BulletList" || name === "OrderedList") {
+        const parentMarker = node.node.parent?.getChild("ListMark");
+        if (parentMarker) {
+          const parentLine = doc.lineAt(parentMarker.from);
+          const column = countColumn(
+            doc.sliceString(parentLine.from, parentMarker.from),
+            state.tabSize,
+          );
+          const endLine = doc.lineAt(to).number;
+          for (let number = doc.lineAt(from).number; number <= endLine; number++) {
+            const guides = continuationGuides.get(number);
+            if (guides) guides.push(column);
+            else continuationGuides.set(number, [column]);
+          }
+        }
+      }
       if (name === "Document") return;
       if (name === "Frontmatter") return false;
       if (frontmatter && from <= frontmatter.to) {
@@ -567,7 +594,7 @@ function buildLivePreview(
           const classes = ["myedit-codeblock-line"];
           if (l === startLine.number) classes.push("myedit-codeblock-begin");
           if (l === endLine.number) classes.push("myedit-codeblock-end");
-          decorations.push(Decoration.line({ class: classes.join(" ") }).range(line.from));
+          decorations.push(blockLine(classes.join(" "), line.from, startLine.text));
 
           if (
             !isActiveBlock &&
@@ -602,7 +629,9 @@ function buildLivePreview(
         for (let l = startLine; l <= endLine; l++) {
           rawSourceLines.add(l);
           const tLine = doc.line(l);
-          decorations.push(DECO_TABLE_SOURCE_LINE.range(tLine.from));
+          decorations.push(
+            blockLine("myedit-table-source-line", tLine.from, doc.line(startLine).text),
+          );
           const kind =
             l === startLine ? "table-header" : l === startLine + 1 ? "table-delim" : "table-body";
           addRegexHighlights(decorations, tLine.from, tLine.text, kind);
@@ -646,7 +675,7 @@ function buildLivePreview(
         const startLine = doc.lineAt(from).number;
         const endLine = doc.lineAt(to).number;
         const firstLineText = doc.line(startLine).text;
-        const alertMatch = ALERT_HEADER_RE.exec(firstLineText);
+        const alertMatch = ALERT_HEADER_RE.exec(firstLineText.trimStart());
         const alertType = alertMatch ? (alertMatch[1].toLowerCase() as AlertType) : null;
 
         sourceModeBlocks.set(startLine, endLine);
@@ -660,25 +689,26 @@ function buildLivePreview(
             if (l === startLine) classes.push("myedit-alert-first");
             if (l === endLine) classes.push("myedit-alert-last");
           }
-          decorations.push(Decoration.line({ class: classes.join(" ") }).range(line.from));
+          decorations.push(blockLine(classes.join(" "), line.from, firstLineText));
 
-          const quotePrefix = /^>\s?/.exec(line.text);
+          const quotePrefix = /^([ \t]*)>\s?/.exec(line.text);
+          const quoteFrom = line.from + (quotePrefix?.[1].length ?? 0);
           if (l === startLine && alertType && !isActive) {
             const label = alertType.charAt(0).toUpperCase() + alertType.slice(1);
             decorations.push(
               Decoration.replace({
                 widget: new AlertTitleWidget(alertType, label),
-              }).range(line.from, line.to),
+              }).range(quoteFrom, line.to),
             );
           } else if (!isActive && quotePrefix) {
-            decorations.push(DECO_HIDE.range(line.from, line.from + quotePrefix[0].length));
+            decorations.push(DECO_HIDE.range(quoteFrom, line.from + quotePrefix[0].length));
           } else if (isActive && quotePrefix) {
             const markerClass = alertType
               ? `myedit-quote-marker myedit-quote-marker-${alertType}`
               : "myedit-quote-marker";
             decorations.push(
               Decoration.mark({ class: markerClass }).range(
-                line.from,
+                quoteFrom,
                 line.from + quotePrefix[0].length,
               ),
             );
@@ -708,6 +738,7 @@ function buildLivePreview(
       // --- Unordered List Bullet ---
       if (name === "ListMark") {
         const line = doc.lineAt(from);
+        listMarkerLines.add(line.number);
         const prefix = doc.sliceString(line.from, from);
         for (let parent = node.node.parent?.parent; parent; parent = parent.parent) {
           if (parent.name !== "ListItem") continue;
@@ -861,10 +892,12 @@ function buildLivePreview(
           } else {
             const targetImgH = sourceModeLines.get(line.number) ?? 0;
             decorations.push(
-              Decoration.line({
-                class: "myedit-image-source-line",
-                attributes: targetImgH > 0 ? { style: `min-height: ${targetImgH}px` } : undefined,
-              }).range(line.from),
+              blockLine(
+                "myedit-image-source-line",
+                line.from,
+                line.text,
+                targetImgH > 0 ? `min-height: ${targetImgH}px` : "",
+              ),
             );
           }
         }
@@ -930,10 +963,12 @@ function buildLivePreview(
           rawSourceLines.add(l);
           const targetEmbedH = sourceModeLines.get(l) ?? 0;
           decorations.push(
-            Decoration.line({
-              class: "myedit-embed-source-line",
-              attributes: targetEmbedH > 0 ? { style: `min-height: ${targetEmbedH}px` } : undefined,
-            }).range(line.from),
+            blockLine(
+              "myedit-embed-source-line",
+              line.from,
+              line.text,
+              targetEmbedH > 0 ? `min-height: ${targetEmbedH}px` : "",
+            ),
           );
           continue;
         }
@@ -1091,6 +1126,19 @@ function buildLivePreview(
     inlineTokens.sort((a, b) => a.from - b.from);
   }
 
+  for (const [number, columns] of continuationGuides) {
+    if (listMarkerLines.has(number)) continue;
+    const shadows = columns.map(
+      (column) => `calc(${column} * 0.42ch + 0.5ch) 0 var(--myedit-muted)`,
+    );
+    decorations.push(
+      Decoration.line({
+        class: "myedit-list-guide-continuation",
+        attributes: { style: `--myedit-list-guide-shadows: ${shadows.join(",")}` },
+      }).range(doc.line(number).from),
+    );
+  }
+
   return {
     decorations: Decoration.set(decorations, true),
     atomicRanges: RangeSet.of(
@@ -1118,7 +1166,25 @@ export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view
   if (event.button !== 0 || event.detail > 1) return null;
   const startX = event.clientX;
   const startY = event.clientY;
-  let start = view.posAndSideAtCoords({ x: startX, y: startY }, false);
+  const positionAt = (x: number, y: number) => {
+    const position = view.posAndSideAtCoords({ x, y }, false);
+    const doc = view.contentDOM.ownerDocument;
+    const line = doc.elementFromPoint(x, y)?.closest<HTMLElement>(".cm-line");
+    if (!line || !view.contentDOM.contains(line)) return position;
+    if (
+      view.state.doc.lineAt(position.pos).from === view.state.doc.lineAt(view.posAtDOM(line)).from
+    ) {
+      return position;
+    }
+
+    // The height map may be stale immediately after scrolling a partially rendered document.
+    const caret = doc.caretPositionFromPoint?.(x, y);
+    const range = caret ? null : doc.caretRangeFromPoint?.(x, y);
+    const node = caret?.offsetNode ?? range?.startContainer;
+    if (!node || !line.contains(node)) return position;
+    return { pos: view.posAtDOM(node, caret?.offset ?? range?.startOffset ?? 0), assoc: 1 };
+  };
+  let start = positionAt(startX, startY);
   let startSel = view.state.selection;
   let dragged = false;
 
@@ -1157,9 +1223,7 @@ export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view
       if (!dragged && Math.hypot(curEvent.clientX - startX, curEvent.clientY - startY) >= 5) {
         dragged = true;
       }
-      let cur = dragged
-        ? view.posAndSideAtCoords({ x: curEvent.clientX, y: curEvent.clientY }, false)
-        : start;
+      let cur = dragged ? positionAt(curEvent.clientX, curEvent.clientY) : start;
 
       if (dragged) {
         const hoveredBlock = findWidgetBlockAtCoords(curEvent.clientX, curEvent.clientY);
