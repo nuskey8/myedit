@@ -1,6 +1,6 @@
 {
   "name": "@myedit/vue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Vue 3 adapter for myedit Markdown Editor",
   "keywords": [
     "editor",
@@ -43,7 +43,7 @@
     "vue": "^3.5.0"
   },
   "peerDependencies": {
-    "@myedit/core": "^0.1.0",
+    "@myedit/core": "^0.2.0",
     "vue": ">=3"
   }
 }

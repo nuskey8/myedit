@@ -1,6 +1,6 @@
 {
   "name": "@myedit/react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "React adapter for myedit Markdown Editor",
   "keywords": [
     "editor",
@@ -44,7 +44,7 @@
     "react": "^19.0.0"
   },
   "peerDependencies": {
-    "@myedit/core": "^0.1.0",
+    "@myedit/core": "^0.2.0",
     "react": ">=18"
   }
 }
