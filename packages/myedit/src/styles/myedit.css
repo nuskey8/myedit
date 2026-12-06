@@ -227,6 +227,7 @@
   display: inline-block;
   width: 1ch;
   text-align: center;
+  text-indent: 0;
   color: var(--myedit-muted);
   font-weight: 700;
 }
