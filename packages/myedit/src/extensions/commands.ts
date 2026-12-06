@@ -319,6 +319,7 @@ const WRAP_PAIRS: Record<string, string> = {
 export const smartEditHandlers = EditorView.domEventHandlers({
   keydown(event, view) {
     if (view.state.readOnly) return false;
+    if (event.isComposing || event.keyCode === 229) return false;
     if (event.metaKey || event.ctrlKey || event.altKey) return false;
     const close = WRAP_PAIRS[event.key];
     if (!close) return false;
