@@ -1,6 +1,6 @@
 {
   "name": "@myedit/core",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A lightweight WYSIWYG Markdown editor library with an Obsidian-like live preview.",
   "keywords": [
     "codemirror",
