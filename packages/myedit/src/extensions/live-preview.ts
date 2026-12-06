@@ -37,7 +37,13 @@ import { LinkCardWidget } from "../widgets/link-card.ts";
 import { MathWidget } from "../widgets/math.ts";
 import { MermaidWidget } from "../widgets/mermaid.ts";
 import { sanitizeHref, TableWidget } from "../widgets/table.ts";
-import { toggleSourceModeEffect } from "./source-toggle.ts";
+import { editorFocusedEffect, toggleSourceModeEffect } from "./source-toggle.ts";
+
+export { editorFocusedEffect };
+
+export const initialFocusFacet = Facet.define<boolean, boolean>({
+  combine: (values) => values[values.length - 1] ?? true,
+});
 
 class BulletWidget extends WidgetType {
   override eq(): boolean {
@@ -219,10 +225,15 @@ interface LivePreviewState {
   activeInlineKey: string;
   sourceModeLines: Map<number, number>;
   sourceModeBlocks: Map<number, number>;
+  hasFocus: boolean;
 }
 
-function getActiveInlineKey(state: EditorState, inlineTokens: RangeSpan[]): string {
-  if (inlineTokens.length === 0) return "";
+function getActiveInlineKey(
+  state: EditorState,
+  inlineTokens: RangeSpan[],
+  hasFocus: boolean,
+): string {
+  if (!hasFocus || inlineTokens.length === 0) return "";
   let key = "";
   for (const range of state.selection.ranges) {
     // Binary search for first token with to >= range.from (tokens are sorted by from)
@@ -249,8 +260,9 @@ function getActiveInlineKey(state: EditorState, inlineTokens: RangeSpan[]): stri
   return key;
 }
 
-function getActiveLines(state: EditorState): { set: Set<number>; key: string } {
+function getActiveLines(state: EditorState, hasFocus: boolean): { set: Set<number>; key: string } {
   const set = new Set<number>();
+  if (!hasFocus) return { set, key: "unfocused" };
   let key = "";
   for (const range of state.selection.ranges) {
     const startLine = state.doc.lineAt(range.from).number;
@@ -263,7 +275,8 @@ function getActiveLines(state: EditorState): { set: Set<number>; key: string } {
   return { set, key };
 }
 
-function isRangeActive(state: EditorState, from: number, to: number): boolean {
+function isRangeActive(state: EditorState, from: number, to: number, hasFocus = true): boolean {
+  if (!hasFocus) return false;
   for (const range of state.selection.ranges) {
     if (range.from <= to && range.to >= from) {
       return true;
@@ -318,7 +331,9 @@ function buildLivePreview(
   activeLines: Set<number>,
   activeLinesKey: string,
   sourceModeLines: Map<number, number>,
+  hasFocus: boolean,
 ): LivePreviewState {
+  const isActive = (from: number, to: number): boolean => isRangeActive(state, from, to, hasFocus);
   const decorations: Range<Decoration>[] = [];
   const replacedBlocks: RangeSpan[] = [];
   const inlineTokens: RangeSpan[] = [];
@@ -333,8 +348,7 @@ function buildLivePreview(
   // 0. YAML Frontmatter (must start at line 1 with `---` and close with `---`)
   const frontmatter = features.frontmatter ? detectYamlFrontmatter(doc) : null;
   if (frontmatter) {
-    const inSourceMode =
-      sourceModeLines.has(1) && isRangeActive(state, frontmatter.from, frontmatter.to);
+    const inSourceMode = sourceModeLines.has(1) && isActive(frontmatter.from, frontmatter.to);
     if (!inSourceMode) {
       replacedBlocks.push({ from: frontmatter.from, to: frontmatter.to });
       decorations.push(
@@ -410,7 +424,7 @@ function buildLivePreview(
           const startLineObj = doc.line(mathStartLine);
           const from = startLineObj.from;
           const to = line.to;
-          const inSourceMode = sourceModeLines.has(mathStartLine) && isRangeActive(state, from, to);
+          const inSourceMode = sourceModeLines.has(mathStartLine) && isActive(from, to);
           if (!inSourceMode) {
             const innerFrom = Math.min(startLineObj.to + 1, line.from);
             const innerTo = Math.max(innerFrom, line.from - 1);
@@ -475,7 +489,7 @@ function buildLivePreview(
             ? doc.sliceString(innerFrom, innerTo)
             : "";
 
-        const isActiveBlock = isRangeActive(state, from, to);
+        const isActiveBlock = isActive(from, to);
         const mermaidInSourceMode =
           isMermaid && sourceModeLines.has(startLine.number) && isActiveBlock;
 
@@ -519,7 +533,7 @@ function buildLivePreview(
       if (name === "Table" && features.table) {
         const startLine = doc.lineAt(from).number;
         const endLine = doc.lineAt(to).number;
-        const inSourceMode = sourceModeLines.has(startLine) && isRangeActive(state, from, to);
+        const inSourceMode = sourceModeLines.has(startLine) && isActive(from, to);
         if (!inSourceMode) {
           const tableMd = doc.sliceString(from, to);
           replacedBlocks.push({ from, to });
@@ -661,7 +675,7 @@ function buildLivePreview(
       if (name === "StrongEmphasis") {
         inlineTokens.push({ from, to });
         decorations.push(DECO_STRONG.range(from, to));
-        if (!isRangeActive(state, from, to)) {
+        if (!isActive(from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 2));
           decorations.push(DECO_HIDE.range(to - 2, to));
         } else {
@@ -675,7 +689,7 @@ function buildLivePreview(
       if (name === "Emphasis") {
         inlineTokens.push({ from, to });
         decorations.push(DECO_EM.range(from, to));
-        if (!isRangeActive(state, from, to)) {
+        if (!isActive(from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 1));
           decorations.push(DECO_HIDE.range(to - 1, to));
         } else {
@@ -689,7 +703,7 @@ function buildLivePreview(
       if (name === "Strikethrough") {
         inlineTokens.push({ from, to });
         decorations.push(DECO_STRIKE.range(from, to));
-        if (!isRangeActive(state, from, to)) {
+        if (!isActive(from, to)) {
           decorations.push(DECO_HIDE.range(from, from + 2));
           decorations.push(DECO_HIDE.range(to - 2, to));
         } else {
@@ -708,7 +722,7 @@ function buildLivePreview(
         const tickMatch = /^`+/.exec(text);
         const tickLen = tickMatch ? tickMatch[0].length : 1;
         if (to - from > tickLen * 2) {
-          if (!isRangeActive(state, from, to)) {
+          if (!isActive(from, to)) {
             decorations.push(DECO_HIDE.range(from, from + tickLen));
             decorations.push(DECO_HIDE.range(to - tickLen, to));
           } else {
@@ -734,7 +748,7 @@ function buildLivePreview(
               : DECO_LINK
             ).range(from + 1, from + 1 + labelLen),
           );
-          if (!isRangeActive(state, from, to)) {
+          if (!isActive(from, to)) {
             decorations.push(DECO_HIDE.range(from, from + 1));
             decorations.push(DECO_HIDE.range(from + 1 + labelLen, to));
           }
@@ -880,7 +894,7 @@ function buildLivePreview(
           class: exists ? "myedit-wikilink" : "myedit-wikilink myedit-wikilink-broken",
           attributes: { "data-wikilink": target },
         });
-        if (!isRangeActive(state, wFrom, wTo)) {
+        if (!isActive(wFrom, wTo)) {
           if (alias !== undefined) {
             const aliasStart = wFrom + 2 + wm[1].length + 1;
             decorations.push(DECO_HIDE.range(wFrom, aliasStart));
@@ -908,7 +922,7 @@ function buildLivePreview(
         if (overlapsSorted(hFrom, hTo, inlineSkipRanges, skipCursor)) continue;
         inlineTokens.push({ from: hFrom, to: hTo });
         decorations.push(DECO_HIGHLIGHT.range(hFrom, hTo));
-        if (!isRangeActive(state, hFrom, hTo)) {
+        if (!isActive(hFrom, hTo)) {
           decorations.push(DECO_HIDE.range(hFrom, hFrom + 2));
           decorations.push(DECO_HIDE.range(hTo - 2, hTo));
         } else {
@@ -927,7 +941,7 @@ function buildLivePreview(
         if (overlapsSorted(sFrom, sTo, inlineSkipRanges, skipCursor)) continue;
         inlineTokens.push({ from: sFrom, to: sTo });
         decorations.push(DECO_SUP.range(sFrom, sTo));
-        if (!isRangeActive(state, sFrom, sTo)) {
+        if (!isActive(sFrom, sTo)) {
           decorations.push(DECO_HIDE.range(sFrom, sFrom + 1));
           decorations.push(DECO_HIDE.range(sTo - 1, sTo));
         } else {
@@ -946,7 +960,7 @@ function buildLivePreview(
         if (overlapsSorted(bFrom, bTo, inlineSkipRanges, skipCursor)) continue;
         inlineTokens.push({ from: bFrom, to: bTo });
         decorations.push(DECO_SUB.range(bFrom, bTo));
-        if (!isRangeActive(state, bFrom, bTo)) {
+        if (!isActive(bFrom, bTo)) {
           decorations.push(DECO_HIDE.range(bFrom, bFrom + 1));
           decorations.push(DECO_HIDE.range(bTo - 1, bTo));
         } else {
@@ -978,7 +992,7 @@ function buildLivePreview(
         const mTo = mFrom + m[0].length;
         if (overlapsSorted(mFrom, mTo, inlineSkipRanges, skipCursor)) continue;
         inlineTokens.push({ from: mFrom, to: mTo });
-        if (!isRangeActive(state, mFrom, mTo)) {
+        if (!isActive(mFrom, mTo)) {
           decorations.push(
             Decoration.replace({
               widget: new MathWidget(m[1], false, mFrom),
@@ -1005,9 +1019,10 @@ function buildLivePreview(
     replacedBlocks,
     inlineTokens,
     activeLinesKey,
-    activeInlineKey: getActiveInlineKey(state, inlineTokens),
+    activeInlineKey: getActiveInlineKey(state, inlineTokens, hasFocus),
     sourceModeLines,
     sourceModeBlocks,
+    hasFocus,
   };
 }
 
@@ -1091,14 +1106,18 @@ export const smoothMouseSelectionStyle = EditorView.mouseSelectionStyle.of((view
 
 export const livePreviewField = StateField.define<LivePreviewState>({
   create(state) {
-    const { set, key } = getActiveLines(state);
-    return buildLivePreview(state, set, key, new Map());
+    const hasFocus = state.facet(initialFocusFacet);
+    const { set, key } = getActiveLines(state, hasFocus);
+    return buildLivePreview(state, set, key, new Map(), hasFocus);
   },
   update(prev, tr) {
     let nextSourceMode = prev.sourceModeLines;
     let sourceToggled = false;
+    let nextHasFocus = prev.hasFocus;
     for (const effect of tr.effects) {
-      if (effect.is(toggleSourceModeEffect)) {
+      if (effect.is(editorFocusedEffect)) {
+        nextHasFocus = effect.value;
+      } else if (effect.is(toggleSourceModeEffect)) {
         nextSourceMode = new Map(nextSourceMode);
         if (nextSourceMode.has(effect.value.line)) {
           nextSourceMode.delete(effect.value.line);
@@ -1109,14 +1128,24 @@ export const livePreviewField = StateField.define<LivePreviewState>({
       }
     }
 
-    if (sourceToggled || tr.docChanged || tr.startState.readOnly !== tr.state.readOnly) {
-      const { set, key } = getActiveLines(tr.state);
-      return buildLivePreview(tr.state, set, key, nextSourceMode);
+    const focusChanged = nextHasFocus !== prev.hasFocus;
+    if (focusChanged && !nextHasFocus && nextSourceMode.size > 0) {
+      nextSourceMode = new Map();
+    }
+
+    if (
+      focusChanged ||
+      sourceToggled ||
+      tr.docChanged ||
+      tr.startState.readOnly !== tr.state.readOnly
+    ) {
+      const { set, key } = getActiveLines(tr.state, nextHasFocus);
+      return buildLivePreview(tr.state, set, key, nextSourceMode, nextHasFocus);
     }
     if (tr.selection) {
-      const { set, key } = getActiveLines(tr.state);
+      const { set, key } = getActiveLines(tr.state, nextHasFocus);
       if (key === prev.activeLinesKey) {
-        const nextInlineKey = getActiveInlineKey(tr.state, prev.inlineTokens);
+        const nextInlineKey = getActiveInlineKey(tr.state, prev.inlineTokens, nextHasFocus);
         if (nextInlineKey === prev.activeInlineKey) {
           return prev;
         }
@@ -1136,7 +1165,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
         }
         nextSourceMode = filtered;
       }
-      return buildLivePreview(tr.state, set, key, nextSourceMode);
+      return buildLivePreview(tr.state, set, key, nextSourceMode, nextHasFocus);
     }
     return prev;
   },
@@ -1145,6 +1174,34 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
 });
+
+export const editorFocusPlugin = ViewPlugin.fromClass(
+  class {
+    destroyed = false;
+    constructor(view: EditorView) {
+      if (view.hasFocus !== view.state.field(livePreviewField).hasFocus) {
+        queueMicrotask(() => {
+          if (!this.destroyed && view.hasFocus !== view.state.field(livePreviewField).hasFocus) {
+            view.dispatch({ effects: editorFocusedEffect.of(view.hasFocus) });
+          }
+        });
+      }
+    }
+    update(update: ViewUpdate) {
+      if (update.focusChanged) {
+        const focused = update.view.hasFocus;
+        queueMicrotask(() => {
+          if (!this.destroyed && update.view.state.field(livePreviewField).hasFocus !== focused) {
+            update.view.dispatch({ effects: editorFocusedEffect.of(focused) });
+          }
+        });
+      }
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  },
+);
 
 export const linkClickHandler = EditorView.domEventHandlers({
   click(event, view) {
