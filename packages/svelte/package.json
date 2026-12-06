@@ -1,6 +1,6 @@
 {
   "name": "@myedit/svelte",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Svelte action & adapter for myedit Markdown Editor",
   "keywords": [
     "editor",
@@ -43,7 +43,7 @@
     "svelte": "^5.0.0"
   },
   "peerDependencies": {
-    "@myedit/core": "^0.2.0",
+    "@myedit/core": "^0.2.1",
     "svelte": ">=4"
   }
 }
