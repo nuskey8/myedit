@@ -631,7 +631,11 @@ describe("collectListIndentTargets (hanging indent)", () => {
       const line = state.doc.lineAt(from);
       guides.push([line.number, from - line.from]);
     });
-    expect(guides).toEqual([[2, 0], [3, 0], [3, 2]]);
+    expect(guides).toEqual([
+      [2, 0],
+      [3, 0],
+      [3, 2],
+    ]);
   });
 
   test("identifies text start positions for bullet, nested, ordered, task, and quoted lists", () => {
