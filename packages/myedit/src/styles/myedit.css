@@ -218,8 +218,21 @@
 }
 
 /* Lists & Task Lists */
-.myedit-root .cm-line:has(.myedit-list-guide) {
+.myedit-root .cm-line:has(.myedit-list-guide),
+.myedit-root .cm-line.myedit-list-guide-continuation {
   position: relative;
+}
+.myedit-list-guide-continuation::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: calc(-1 * var(--myedit-list-guide-border, 0px));
+  width: 1px;
+  font-family: var(--myedit-font-sans);
+  font-size: var(--myedit-list-guide-font-size, 1em);
+  box-shadow: var(--myedit-list-guide-shadows);
+  opacity: calc(0.25 * var(--myedit-list-indent-guides, 1));
+  pointer-events: none;
 }
 .myedit-list-guide::before {
   content: "";
@@ -258,15 +271,26 @@
   text-decoration: line-through;
 }
 
+/* Move the paint without changing CodeMirror's text layout or hit targets. */
+.cm-line {
+  --myedit-block-indent: calc(
+    var(--myedit-block-indent-columns, 0) * var(--myedit-block-space, 1ch)
+  );
+}
+
 /* Blockquotes & GitHub Alerts */
 .myedit-blockquote {
+  --myedit-list-guide-border: 19px;
+  /* shortcut: proportional spaces are approximate, measure them if custom fonts need exact alignment */
+  --myedit-block-space: 0.42ch;
   border-left: 19px solid transparent;
-  background: linear-gradient(var(--myedit-border), var(--myedit-border)) left top / 3px 100%
-    no-repeat border-box;
+  background: linear-gradient(var(--myedit-border), var(--myedit-border)) left
+    var(--myedit-block-indent) top / 3px 100% no-repeat border-box;
   color: var(--myedit-muted);
 }
 .myedit-blockquote-active,
 .myedit-alert.myedit-blockquote-active {
+  --myedit-list-guide-border: 3px;
   border-left-width: 3px;
 }
 @keyframes myedit-quote-reveal {
@@ -312,8 +336,13 @@
         var(--myedit-alert-color, var(--myedit-border)),
         var(--myedit-alert-color, var(--myedit-border))
       )
-      left top / 3px 100% no-repeat border-box,
-    color-mix(in srgb, var(--myedit-fg) 3.5%, transparent) border-box;
+      left var(--myedit-block-indent) top / 3px 100% no-repeat border-box,
+    linear-gradient(
+        to right,
+        transparent var(--myedit-block-indent),
+        color-mix(in srgb, var(--myedit-fg) 3.5%, transparent) var(--myedit-block-indent)
+      )
+      border-box;
   color: var(--myedit-fg);
 }
 .myedit-alert-first {
@@ -370,11 +399,18 @@
 
 /* Code Blocks */
 .myedit-codeblock-line {
+  --myedit-list-guide-border: 14px;
+  --myedit-list-guide-font-size: calc(1em / 0.88);
   font-family: var(--myedit-font-mono);
   font-size: 0.88em;
   border-left: 14px solid transparent;
   border-right: 14px solid transparent;
-  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent) border-box;
+  background: linear-gradient(
+      to right,
+      transparent var(--myedit-block-indent),
+      color-mix(in srgb, var(--myedit-fg) 4%, transparent) var(--myedit-block-indent)
+    )
+    border-box;
 }
 .myedit-codeblock-begin {
   border-top-left-radius: 6px;
@@ -452,11 +488,18 @@
   padding: 0.1em 0.35em;
 }
 .myedit-math-source-line {
+  --myedit-list-guide-border: 12px;
+  --myedit-list-guide-font-size: calc(1em / 0.9);
   font-family: var(--myedit-font-mono);
   font-size: 0.9em;
   border-left: 12px solid transparent;
   border-right: 12px solid transparent;
-  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent) border-box;
+  background: linear-gradient(
+      to right,
+      transparent var(--myedit-block-indent),
+      color-mix(in srgb, var(--myedit-fg) 4%, transparent) var(--myedit-block-indent)
+    )
+    border-box;
 }
 
 /* GFM Tables (TanStack Table interactive editor, minimal width + horizontal scroll) */
@@ -680,11 +723,18 @@
   user-select: text;
 }
 .myedit-table-source-line {
+  --myedit-list-guide-border: 10px;
+  --myedit-list-guide-font-size: calc(1em / 0.88);
   font-family: var(--myedit-font-mono);
   font-size: 0.88em;
   border-left: 10px solid transparent;
   border-right: 10px solid transparent;
-  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent) border-box;
+  background: linear-gradient(
+      to right,
+      transparent var(--myedit-block-indent),
+      color-mix(in srgb, var(--myedit-fg) 4%, transparent) var(--myedit-block-indent)
+    )
+    border-box;
 }
 
 /* Read-only mode */
@@ -732,12 +782,19 @@
 }
 .myedit-image-source-line,
 .myedit-embed-source-line {
+  --myedit-list-guide-border: 14px;
+  --myedit-list-guide-font-size: calc(1em / 0.88);
   font-family: var(--myedit-font-mono);
   font-size: 0.88em;
   border: 10px solid transparent;
   border-left-width: 14px;
   border-right-width: 14px;
-  background: color-mix(in srgb, var(--myedit-fg) 4%, transparent) border-box;
+  background: linear-gradient(
+      to right,
+      transparent var(--myedit-block-indent),
+      color-mix(in srgb, var(--myedit-fg) 4%, transparent) var(--myedit-block-indent)
+    )
+    border-box;
   border-radius: 6px;
   box-sizing: border-box;
 }

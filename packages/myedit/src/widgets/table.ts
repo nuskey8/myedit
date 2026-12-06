@@ -1,6 +1,7 @@
 import { isolateHistory, redo, undo } from "@codemirror/commands";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { createTable, getCoreRowModel, type ColumnDef } from "@tanstack/table-core";
+import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton } from "../extensions/source-toggle.ts";
 import { renderKatexCached } from "./math.ts";
 
@@ -212,6 +213,7 @@ export class TableWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const outer = document.createElement("div");
     outer.className = "myedit-table-wrapper";
+    indentBlockWidget(outer, view.state, this.blockFrom);
     outer.setAttribute("data-myedit-widget", "table");
 
     const parsed = parseMarkdownTable(this.markdown);

@@ -638,6 +638,35 @@ describe("collectListIndentTargets (hanging indent)", () => {
     ]);
   });
 
+  test("continues list guides through blank lines, fenced code, and quotes", () => {
+    const doc =
+      "- parent\n    - child\n\n        ```js\n        example()\n        ```\n\n        > quote\n\n    - sibling\n- outside";
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const lines: number[] = [];
+    state.field(livePreviewField).decorations.between(0, doc.length, (from, _to, value) => {
+      if (value.spec.class === "myedit-list-guide-continuation") {
+        lines.push(state.doc.lineAt(from).number);
+      }
+    });
+    expect(lines).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  test("uses the opening indentation for all lines of nested block backgrounds", () => {
+    const doc =
+      "- parent\n\n    ```js\n      example()\n    ```\n\n    > quote\n\n```js\ntopLevel()\n```";
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const indentedLines: [number, string][] = [];
+    state.field(livePreviewField).decorations.between(0, doc.length, (from, _to, value) => {
+      const style = value.spec.attributes?.style;
+      if (style?.includes("--myedit-block-indent-columns")) {
+        indentedLines.push([state.doc.lineAt(from).number, style]);
+      }
+    });
+    expect(indentedLines).toEqual(
+      [3, 4, 5, 7].map((line) => [line, "--myedit-block-indent-columns: 4;"]),
+    );
+  });
+
   test("identifies text start positions for bullet, nested, ordered, task, and quoted lists", () => {
     const doc = [
       "- Unordered item",
