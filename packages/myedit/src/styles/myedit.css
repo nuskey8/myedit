@@ -218,6 +218,20 @@
 }
 
 /* Lists & Task Lists */
+.myedit-root .cm-line:has(.myedit-list-guide) {
+  position: relative;
+}
+.myedit-list-guide::before {
+  content: "";
+  position: absolute;
+  /* Keep the inline position of the guide and span the full editor line. */
+  margin-inline-start: 0.5ch;
+  inset-block: 0;
+  width: 1px;
+  background: var(--myedit-muted);
+  opacity: calc(0.25 * var(--myedit-list-indent-guides, 1));
+  pointer-events: none;
+}
 .myedit-root .cm-line.myedit-list-line {
   padding-left: var(--myedit-list-indent, 0px);
   text-indent: calc(-1 * var(--myedit-list-indent, 0px));
