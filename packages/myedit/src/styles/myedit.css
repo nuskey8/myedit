@@ -218,6 +218,10 @@
 }
 
 /* Lists & Task Lists */
+.myedit-root .cm-line.myedit-list-line {
+  padding-left: var(--myedit-list-indent, 0px);
+  text-indent: calc(-1 * var(--myedit-list-indent, 0px));
+}
 .myedit-list-bullet,
 .myedit-list-marker-active {
   display: inline-block;
