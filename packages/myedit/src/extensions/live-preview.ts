@@ -1,8 +1,10 @@
 import { syntaxTree } from "@codemirror/language";
 import {
+  countColumn,
   EditorSelection,
   EditorState,
   Facet,
+  findColumn,
   Prec,
   type Range,
   RangeSet,
@@ -115,6 +117,7 @@ export const featuresConfigFacet = Facet.define<MyEditFeatures, Required<MyEditF
 const DECO_HIDE = Decoration.replace({});
 const DECO_BULLET = Decoration.replace({ widget: new BulletWidget() });
 const DECO_LIST_MARKER_ACTIVE = Decoration.mark({ class: "myedit-list-marker-active" });
+const DECO_LIST_GUIDE = Decoration.mark({ class: "myedit-list-guide" });
 const DECO_SYNTAX_MARKER = Decoration.mark({ class: "myedit-syntax-marker" });
 const DECO_STRONG = Decoration.mark({ class: "myedit-strong" });
 const DECO_EM = Decoration.mark({ class: "myedit-em" });
@@ -705,6 +708,18 @@ function buildLivePreview(
       // --- Unordered List Bullet ---
       if (name === "ListMark") {
         const line = doc.lineAt(from);
+        const prefix = doc.sliceString(line.from, from);
+        for (let parent = node.node.parent?.parent; parent; parent = parent.parent) {
+          if (parent.name !== "ListItem") continue;
+          const marker = parent.getChild("ListMark");
+          if (!marker || marker.from >= line.from) continue;
+          const parentLine = doc.lineAt(marker.from);
+          const column = countColumn(doc.sliceString(parentLine.from, marker.from), state.tabSize);
+          const offset = findColumn(prefix, column, state.tabSize);
+          if (/^[ \t]$/.test(prefix.charAt(offset))) {
+            decorations.push(DECO_LIST_GUIDE.range(line.from + offset, line.from + offset + 1));
+          }
+        }
         const markText = doc.sliceString(from, to);
         const isBullet = markText === "-" || markText === "*" || markText === "+";
         if (isBullet) {

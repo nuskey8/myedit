@@ -622,6 +622,18 @@ describe("collectListIndentTargets (hanging indent)", () => {
     livePreviewField,
   ];
 
+  test("places indent guides under ancestor list markers", () => {
+    const doc = "- parent\n  - child\n      1. grandchild\n- sibling";
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const guides: [number, number][] = [];
+    state.field(livePreviewField).decorations.between(0, doc.length, (from, _to, value) => {
+      if (value.spec.class !== "myedit-list-guide") return;
+      const line = state.doc.lineAt(from);
+      guides.push([line.number, from - line.from]);
+    });
+    expect(guides).toEqual([[2, 0], [3, 0], [3, 2]]);
+  });
+
   test("identifies text start positions for bullet, nested, ordered, task, and quoted lists", () => {
     const doc = [
       "- Unordered item",

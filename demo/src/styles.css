@@ -106,6 +106,10 @@ body,
   height: 100%;
 }
 
+.demo-editor-host .myedit-root {
+  --myedit-list-indent-guides: 1;
+}
+
 .demo-statusbar {
   display: flex;
   align-items: center;
