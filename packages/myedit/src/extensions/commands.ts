@@ -58,17 +58,34 @@ const TASK_LIST_RE = /^(\s*)([-*+])\s+\[([ xX])\]\s+(.*)$/;
 const BULLET_LIST_RE = /^(\s*)([-*+])\s+(.*)$/;
 const ORDERED_LIST_RE = /^(\s*)(\d+)\.\s+(.*)$/;
 const LIST_INDENT = "    ";
-const LIST_OUTDENT_RE = /^ {1,4}|\t/;
+const LIST_OUTDENT_RE = /^(?: {1,4}|\t)/;
+
+function isListLine(text: string): boolean {
+  return ORDERED_LIST_RE.test(text) || TASK_LIST_RE.test(text) || BULLET_LIST_RE.test(text);
+}
+
+function collectSelectedLineNumbers(
+  doc: EditorView["state"]["doc"],
+  selection: EditorSelection,
+): Set<number> {
+  const lineNumbers = new Set<number>();
+  for (const range of selection.ranges) {
+    const startLine = doc.lineAt(range.from).number;
+    let endLine = doc.lineAt(range.to).number;
+    if (!range.empty && range.to === doc.line(endLine).from) {
+      endLine--;
+    }
+    for (let l = startLine; l <= endLine; l++) {
+      lineNumbers.add(l);
+    }
+  }
+  return lineNumbers;
+}
 
 function findListStartLine(doc: EditorView["state"]["doc"], lineNumber: number): number {
   let start = lineNumber;
   while (start > 1) {
-    const prevText = doc.line(start - 1).text;
-    if (
-      !ORDERED_LIST_RE.test(prevText) &&
-      !BULLET_LIST_RE.test(prevText) &&
-      !TASK_LIST_RE.test(prevText)
-    ) {
+    if (!isListLine(doc.line(start - 1).text)) {
       break;
     }
     start--;
@@ -76,18 +93,52 @@ function findListStartLine(doc: EditorView["state"]["doc"], lineNumber: number):
   return start;
 }
 
-function buildOrderedListChanges(
+function computeNextListIndent(text: string, oldIndent: string, outdent: boolean): string {
+  if (!outdent) {
+    return `${oldIndent}${LIST_INDENT}`;
+  }
+  const leading = LIST_OUTDENT_RE.exec(text);
+  return leading ? oldIndent.slice(leading[0].length) : oldIndent;
+}
+
+function pushLineIndentChange(
+  changes: Array<{ from: number; to: number; insert: string }>,
+  docLine: { from: number; text: string },
+  outdent: boolean,
+  skipBlank: boolean,
+): void {
+  if (!outdent) {
+    if (!skipBlank || docLine.text.trim().length > 0) {
+      changes.push({ from: docLine.from, to: docLine.from, insert: LIST_INDENT });
+    }
+    return;
+  }
+  const leading = LIST_OUTDENT_RE.exec(docLine.text);
+  if (leading) {
+    changes.push({
+      from: docLine.from,
+      to: docLine.from + leading[0].length,
+      insert: "",
+    });
+  }
+}
+
+function buildListIndentChanges(
   doc: EditorView["state"]["doc"],
-  targetLineNumber: number,
-  targetNewIndent: string,
-): {
-  changes: Array<{ from: number; to: number; insert: string }>;
-  targetNewNumStr: string;
-} {
-  const startLine = findListStartLine(doc, targetLineNumber);
+  targetLines: Set<number>,
+  outdent: boolean,
+): Array<{ from: number; to: number; insert: string }> {
+  let minTarget = Infinity;
+  let maxTarget = 0;
+  for (const l of targetLines) {
+    if (l < minTarget) minTarget = l;
+    if (l > maxTarget) maxTarget = l;
+  }
+
+  const startLine = findListStartLine(doc, minTarget);
   const counters = new Map<number, number>();
   const changes: Array<{ from: number; to: number; insert: string }> = [];
-  let targetNewNumStr = "1";
+  let recomputing = false;
 
   const clearDeeperCounters = (indentLen: number): void => {
     for (const key of counters.keys()) {
@@ -97,15 +148,23 @@ function buildOrderedListChanges(
 
   for (let l = startLine; l <= doc.lines; l++) {
     const docLine = doc.line(l);
+    const isTarget = targetLines.has(l);
+
     const ord = ORDERED_LIST_RE.exec(docLine.text);
     if (ord) {
       const oldIndent = ord[1];
       const oldNumStr = ord[2];
-      const effectiveIndent = l === targetLineNumber ? targetNewIndent : oldIndent;
+      const effectiveIndent = isTarget
+        ? computeNextListIndent(docLine.text, oldIndent, outdent)
+        : oldIndent;
       const indentLen = effectiveIndent.length;
       clearDeeperCounters(indentLen);
 
-      if (l < targetLineNumber) {
+      if (isTarget) {
+        recomputing = true;
+      }
+
+      if (!recomputing) {
         counters.set(indentLen, Number(oldNumStr));
         continue;
       }
@@ -113,8 +172,7 @@ function buildOrderedListChanges(
       const nextNum = (counters.get(indentLen) ?? 0) + 1;
       counters.set(indentLen, nextNum);
       const nextNumStr = String(nextNum);
-      if (l === targetLineNumber) {
-        targetNewNumStr = nextNumStr;
+      if (effectiveIndent !== oldIndent) {
         changes.push({
           from: docLine.from,
           to: docLine.from + oldIndent.length + oldNumStr.length,
@@ -132,16 +190,32 @@ function buildOrderedListChanges(
 
     const bullet = BULLET_LIST_RE.exec(docLine.text) ?? TASK_LIST_RE.exec(docLine.text);
     if (bullet) {
-      const indentLen = bullet[1].length;
+      const oldIndent = bullet[1];
+      const effectiveIndent = isTarget
+        ? computeNextListIndent(docLine.text, oldIndent, outdent)
+        : oldIndent;
+      const indentLen = effectiveIndent.length;
       clearDeeperCounters(indentLen);
       counters.delete(indentLen);
+
+      if (isTarget) {
+        recomputing = true;
+        pushLineIndentChange(changes, docLine, outdent, false);
+      }
       continue;
     }
 
-    if (l >= targetLineNumber) break;
+    counters.clear();
+    recomputing = false;
+
+    if (isTarget) {
+      pushLineIndentChange(changes, docLine, outdent, true);
+    }
+
+    if (l >= maxTarget) break;
   }
 
-  return { changes, targetNewNumStr };
+  return changes;
 }
 
 function smartListEnter(view: EditorView): boolean {
@@ -240,49 +314,36 @@ function smartListEnter(view: EditorView): boolean {
 function smartListIndent(view: EditorView, outdent: boolean): boolean {
   const { state } = view;
   if (state.readOnly) return false;
-  const sel = state.selection.main;
-  const line = state.doc.lineAt(sel.head);
-  const orderedMatch = ORDERED_LIST_RE.exec(line.text);
-  const isList =
-    orderedMatch !== null || TASK_LIST_RE.test(line.text) || BULLET_LIST_RE.test(line.text);
-  if (!isList) return false;
-
-  if (orderedMatch) {
-    const [, indent, numStr] = orderedMatch;
-    let nextIndent = `${indent}${LIST_INDENT}`;
-    if (outdent) {
-      const leading = LIST_OUTDENT_RE.exec(line.text);
-      if (!leading) return true;
-      nextIndent = indent.slice(leading[0].length);
+  const targetLines = collectSelectedLineNumbers(state.doc, state.selection);
+  let hasList = false;
+  for (const l of targetLines) {
+    if (isListLine(state.doc.line(l).text)) {
+      hasList = true;
+      break;
     }
-    const { changes, targetNewNumStr } = buildOrderedListChanges(
-      state.doc,
-      line.number,
-      nextIndent,
-    );
-    const oldPrefixLen = indent.length + numStr.length;
-    const newPrefixLen = nextIndent.length + targetNewNumStr.length;
-    const delta = newPrefixLen - oldPrefixLen;
-    const nextHead =
-      sel.head <= line.from + oldPrefixLen ? line.from + newPrefixLen : sel.head + delta;
-    view.dispatch({
-      changes,
-      selection: EditorSelection.cursor(nextHead),
-    });
-    return true;
   }
+  if (!hasList) return false;
 
-  if (outdent) {
-    const leading = LIST_OUTDENT_RE.exec(line.text);
-    if (!leading) return true;
-    view.dispatch({
-      changes: { from: line.from, to: line.from + leading[0].length, insert: "" },
-    });
-    return true;
-  }
+  const changes = buildListIndentChanges(state.doc, targetLines, outdent);
+  if (changes.length === 0) return true;
 
+  const changeSet = state.changes(changes);
+  const nextSelection = EditorSelection.create(
+    state.selection.ranges.map((range) => {
+      if (range.empty) {
+        return EditorSelection.cursor(changeSet.mapPos(range.head, 1));
+      }
+      const forward = range.anchor <= range.head;
+      return EditorSelection.range(
+        changeSet.mapPos(range.anchor, forward ? -1 : 1),
+        changeSet.mapPos(range.head, forward ? 1 : -1),
+      );
+    }),
+    state.selection.mainIndex,
+  );
   view.dispatch({
-    changes: { from: line.from, to: line.from, insert: LIST_INDENT },
+    changes: changeSet,
+    selection: nextSelection,
   });
   return true;
 }
