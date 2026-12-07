@@ -1,4 +1,5 @@
 import { CompletionContext } from "@codemirror/autocomplete";
+import { indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { EditorSelection, EditorState } from "@codemirror/state";
@@ -334,6 +335,140 @@ describe("commands & readOnly guards", () => {
     expect(bulletView.getState().doc.toString()).toBe("    - item");
     expect(shiftTab!(bulletView.view)).toBe(true);
     expect(bulletView.getState().doc.toString()).toBe("- item");
+  });
+
+  test("markdownCommandsKeymap indents and outdents all selected list lines on Tab and Shift-Tab", () => {
+    const bindings = EditorState.create({ extensions: [markdownCommandsKeymap] })
+      .facet(keymap)
+      .flat();
+    const tab = bindings.find((b) => b.key === "Tab")?.run;
+    const shiftTab = bindings.find((b) => b.key === "Shift-Tab")?.run;
+    if (!tab || !shiftTab) throw new Error("Tab/Shift-Tab bindings missing");
+
+    // Forward and backward multi-line bullet list selection preserves range across repeated Tab / Shift-Tab
+    const bulletDoc = "- item 1\n- item 2\n- item 3";
+    const forwardBullet = createMockView(
+      EditorState.create({
+        doc: bulletDoc,
+        selection: EditorSelection.range(0, bulletDoc.length),
+      }),
+    );
+    expect(tab(forwardBullet.view)).toBe(true);
+    expect(forwardBullet.getState().doc.toString()).toBe(
+      "    - item 1\n    - item 2\n    - item 3",
+    );
+    expect(tab(forwardBullet.view)).toBe(true);
+    expect(forwardBullet.getState().doc.toString()).toBe(
+      "        - item 1\n        - item 2\n        - item 3",
+    );
+    expect(shiftTab(forwardBullet.view)).toBe(true);
+    expect(forwardBullet.getState().doc.toString()).toBe(
+      "    - item 1\n    - item 2\n    - item 3",
+    );
+    expect(shiftTab(forwardBullet.view)).toBe(true);
+    expect(forwardBullet.getState().doc.toString()).toBe(bulletDoc);
+
+    const backwardBullet = createMockView(
+      EditorState.create({
+        doc: bulletDoc,
+        selection: EditorSelection.range(bulletDoc.length, 0),
+      }),
+    );
+    expect(tab(backwardBullet.view)).toBe(true);
+    expect(backwardBullet.getState().doc.toString()).toBe(
+      "    - item 1\n    - item 2\n    - item 3",
+    );
+    expect(backwardBullet.getState().selection.main.anchor).toBeGreaterThan(
+      backwardBullet.getState().selection.main.head,
+    );
+    expect(shiftTab(backwardBullet.view)).toBe(true);
+    expect(backwardBullet.getState().doc.toString()).toBe(bulletDoc);
+
+    // Multi-line task list selection
+    const taskDoc = "- [ ] task 1\n- [x] task 2";
+    const taskView = createMockView(
+      EditorState.create({
+        doc: taskDoc,
+        selection: EditorSelection.range(0, taskDoc.length),
+      }),
+    );
+    expect(tab(taskView.view)).toBe(true);
+    expect(taskView.getState().doc.toString()).toBe("    - [ ] task 1\n    - [x] task 2");
+    expect(shiftTab(taskView.view)).toBe(true);
+    expect(taskView.getState().doc.toString()).toBe(taskDoc);
+
+    // Multi-line ordered list selection renumbers selected and following items
+    const orderedDoc = "1. one\n2. two\n3. three\n4. four";
+    const orderedView = createMockView(
+      EditorState.create({
+        doc: orderedDoc,
+        selection: EditorSelection.range("1. one\n".length, "1. one\n2. two\n3. three".length),
+      }),
+    );
+    expect(tab(orderedView.view)).toBe(true);
+    expect(orderedView.getState().doc.toString()).toBe("1. one\n    1. two\n    2. three\n2. four");
+    expect(shiftTab(orderedView.view)).toBe(true);
+    expect(orderedView.getState().doc.toString()).toBe(orderedDoc);
+
+    // Selection ending at column 0 of the next line excludes that trailing line
+    const trailingZeroView = createMockView(
+      EditorState.create({
+        doc: "- a\n- b\n- c",
+        selection: EditorSelection.range(0, "- a\n- b\n".length),
+      }),
+    );
+    expect(tab(trailingZeroView.view)).toBe(true);
+    expect(trailingZeroView.getState().doc.toString()).toBe("    - a\n    - b\n- c");
+
+    // Mixed selection with continuation and blank line indents non-empty lines without polluting blank lines
+    const mixedDoc = "- item 1\n  detail\n\n- item 2";
+    const mixedView = createMockView(
+      EditorState.create({
+        doc: mixedDoc,
+        selection: EditorSelection.range(0, mixedDoc.length),
+      }),
+    );
+    expect(tab(mixedView.view)).toBe(true);
+    expect(mixedView.getState().doc.toString()).toBe("    - item 1\n      detail\n\n    - item 2");
+    expect(shiftTab(mixedView.view)).toBe(true);
+    expect(mixedView.getState().doc.toString()).toBe(mixedDoc);
+
+    // Shift-Tab ignores tab characters inside item content when checking leading indent
+    const innerTabDoc = "- item\twith tab";
+    const innerTabView = createMockView(
+      EditorState.create({
+        doc: innerTabDoc,
+        selection: EditorSelection.cursor(innerTabDoc.length),
+      }),
+    );
+    expect(shiftTab(innerTabView.view)).toBe(true);
+    expect(innerTabView.getState().doc.toString()).toBe(innerTabDoc);
+  });
+
+  test("non-list multi-line selection falls through to indentWithTab for Tab and Shift-Tab", () => {
+    const state = EditorState.create({
+      doc: "alpha\nbeta\ngamma",
+      selection: EditorSelection.range(0, "alpha\nbeta\ngamma".length),
+      extensions: [keymap.of([indentWithTab]), markdownCommandsKeymap],
+    });
+    const mock = createMockView(state);
+    const bindings = mock.getState().facet(keymap).flat();
+    const dispatchKey = (shift: boolean): void => {
+      for (const b of bindings) {
+        if (!shift && b.key === "Tab" && b.run?.(mock.view)) return;
+        if (
+          shift &&
+          (b.key === "Shift-Tab" ? b.run : b.key === "Tab" ? b.shift : undefined)?.(mock.view)
+        ) {
+          return;
+        }
+      }
+    };
+
+    dispatchKey(false);
+    expect(mock.getState().doc.toString()).toBe("  alpha\n  beta\n  gamma");
+    dispatchKey(true);
+    expect(mock.getState().doc.toString()).toBe("alpha\nbeta\ngamma");
   });
 
   test("replacedBlockDeleteKeymap does not delete blocks when readOnly", () => {
