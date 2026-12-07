@@ -2,7 +2,7 @@
 
 A lightweight WYSIWYG Markdown editor library with an Obsidian-like live preview.
 
-English | [日本語](REAMDE.ja.md)
+English | [日本語](README.ja.md)
 
 myedit is a lightweight Markdown editor library featuring an Obsidian-like live preview. Built on CodeMirror 6, it provides a framework-agnostic core along with adapters for React, Preact, Vue, and Svelte.
 
