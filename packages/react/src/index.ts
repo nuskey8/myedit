@@ -26,6 +26,7 @@ export function useMyEdit(
       theme: initial.theme,
       placeholder: initial.placeholder,
       readOnly: initial.readOnly,
+      indent: initial.indent,
       features: initial.features,
       wikilink: initial.wikilink,
       onChange: (val) => optionsRef.current.onChange?.(val),
@@ -58,6 +59,12 @@ export function useMyEdit(
       instanceRef.current?.setReadOnly(options.readOnly);
     }
   }, [options.readOnly]);
+
+  useEffect(() => {
+    if (mountedRef.current && options.indent !== undefined) {
+      instanceRef.current?.setIndent(options.indent);
+    }
+  }, [options.indent?.type, options.indent?.size]);
 
   return instanceRef;
 }

@@ -1,5 +1,14 @@
 export type MyEditTheme = "light" | "dark" | "auto";
 
+export type IndentType = "space" | "tab";
+
+export interface IndentOptions {
+  /** Indentation style: spaces or tab characters (default: "space") */
+  type?: IndentType;
+  /** Number of spaces per indent level and tab display width (default: 4) */
+  size?: number;
+}
+
 export type AlertType = "note" | "tip" | "important" | "warning" | "caution";
 
 export interface CursorPosition {
@@ -69,6 +78,8 @@ export interface MyEditOptions {
   placeholder?: string;
   /** Whether the editor is read-only */
   readOnly?: boolean;
+  /** Indentation style ('space' or 'tab') and width (default: { type: 'space', size: 4 }) */
+  indent?: IndentOptions;
   /** Enable or disable specific syntax & editor features (all enabled by default) */
   features?: MyEditFeatures;
   /** External WikiLink resolution, completion, and click handling */

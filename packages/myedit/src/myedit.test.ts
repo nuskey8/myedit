@@ -1,12 +1,18 @@
 import { CompletionContext } from "@codemirror/autocomplete";
 import { indentWithTab } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
 import { GFM } from "@lezer/markdown";
 import { describe, expect, test } from "vite-plus/test";
-import { markdownCommandsKeymap, slashCommandSource } from "./extensions/commands.ts";
+import {
+  indentConfigFacet,
+  markdownCommandsKeymap,
+  resolveIndentConfig,
+  slashCommandSource,
+} from "./extensions/commands.ts";
 import {
   collectListIndentTargets,
   compositionStateEffect,
@@ -469,6 +475,88 @@ describe("commands & readOnly guards", () => {
     expect(mock.getState().doc.toString()).toBe("  alpha\n  beta\n  gamma");
     dispatchKey(true);
     expect(mock.getState().doc.toString()).toBe("alpha\nbeta\ngamma");
+  });
+
+  test("indentConfigFacet configures space count and tab indentation for lists and plain lines", () => {
+    expect(resolveIndentConfig()).toEqual({ type: "space", size: 4, unit: "    " });
+    expect(resolveIndentConfig({ type: "space", size: 2 })).toEqual({
+      type: "space",
+      size: 2,
+      unit: "  ",
+    });
+    expect(resolveIndentConfig({ type: "tab" })).toEqual({
+      type: "tab",
+      size: 4,
+      unit: "\t",
+    });
+    expect(resolveIndentConfig({ type: "space", size: 0 })).toEqual({
+      type: "space",
+      size: 4,
+      unit: "    ",
+    });
+
+    const runWithConfig = (
+      doc: string,
+      anchor: number,
+      head: number,
+      indent: { type?: "space" | "tab"; size?: number },
+      actions: Array<"tab" | "shiftTab">,
+    ): string => {
+      const resolved = resolveIndentConfig(indent);
+      const state = EditorState.create({
+        doc,
+        selection: EditorSelection.range(anchor, head),
+        extensions: [
+          keymap.of([indentWithTab]),
+          markdownCommandsKeymap,
+          indentConfigFacet.of(indent),
+          indentUnit.of(resolved.unit),
+          EditorState.tabSize.of(resolved.size),
+        ],
+      });
+      const mock = createMockView(state);
+      const bindings = mock.getState().facet(keymap).flat();
+      for (const action of actions) {
+        for (const b of bindings) {
+          if (action === "tab" && b.key === "Tab" && b.run?.(mock.view)) break;
+          if (
+            action === "shiftTab" &&
+            (b.key === "Shift-Tab" ? b.run : b.key === "Tab" ? b.shift : undefined)?.(mock.view)
+          ) {
+            break;
+          }
+        }
+      }
+      return mock.getState().doc.toString();
+    };
+
+    // 2-space indent for bullet list and ordered list
+    expect(
+      runWithConfig("- a\n- b", 0, 7, { type: "space", size: 2 }, ["tab", "tab", "shiftTab"]),
+    ).toBe("  - a\n  - b");
+    expect(runWithConfig("1. a\n2. b\n3. c", 5, 9, { type: "space", size: 2 }, ["tab"])).toBe(
+      "1. a\n  1. b\n2. c",
+    );
+
+    // 2-space outdent from 4 spaces removes 2 spaces
+    expect(runWithConfig("    - a\n    - b", 0, 15, { type: "space", size: 2 }, ["shiftTab"])).toBe(
+      "  - a\n  - b",
+    );
+
+    // Tab character indent & outdent for bullet list, ordered list, and plain text
+    expect(runWithConfig("- a\n- b", 0, 7, { type: "tab", size: 4 }, ["tab"])).toBe("\t- a\n\t- b");
+    expect(runWithConfig("\t- a\n\t- b", 0, 9, { type: "tab", size: 4 }, ["shiftTab"])).toBe(
+      "- a\n- b",
+    );
+    expect(runWithConfig("1. a\n2. b\n3. c", 5, 9, { type: "tab", size: 4 }, ["tab"])).toBe(
+      "1. a\n\t1. b\n2. c",
+    );
+    expect(runWithConfig("alpha\nbeta", 0, 10, { type: "tab", size: 2 }, ["tab", "shiftTab"])).toBe(
+      "alpha\nbeta",
+    );
+    expect(runWithConfig("alpha\nbeta", 0, 10, { type: "tab", size: 2 }, ["tab"])).toBe(
+      "\talpha\n\tbeta",
+    );
   });
 
   test("replacedBlockDeleteKeymap does not delete blocks when readOnly", () => {
