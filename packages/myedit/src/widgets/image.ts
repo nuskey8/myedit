@@ -7,6 +7,7 @@ export class ImageWidget extends WidgetType {
     private readonly alt: string,
     private readonly pos: number,
     private readonly lineNumber: number,
+    private readonly block = false,
   ) {
     super();
   }
@@ -16,13 +17,16 @@ export class ImageWidget extends WidgetType {
       this.src === other.src &&
       this.alt === other.alt &&
       this.pos === other.pos &&
-      this.lineNumber === other.lineNumber
+      this.lineNumber === other.lineNumber &&
+      this.block === other.block
     );
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const wrapper = document.createElement("div");
-    wrapper.className = "myedit-image-wrapper myedit-hover-block";
+    const wrapper = document.createElement(this.block ? "div" : "span");
+    wrapper.className = this.block
+      ? "myedit-image-wrapper myedit-image-block myedit-hover-block"
+      : "myedit-image-wrapper myedit-hover-block";
     wrapper.setAttribute("data-myedit-widget", "image");
 
     const img = document.createElement("img");
