@@ -30,6 +30,7 @@ import {
   parseYamlFrontmatter,
   serializeYamlFrontmatter,
 } from "./widgets/frontmatter.ts";
+import { ImageWidget } from "./widgets/image.ts";
 import { deriveTitleFromUrl, parseGitHubRepo } from "./widgets/link-card.ts";
 import { renderKatexCached } from "./widgets/math.ts";
 import {
@@ -241,6 +242,81 @@ describe("livePreviewField & featuresConfigFacet", () => {
     });
     expect(classes).toContain("myedit-wikilink");
     expect(classes).toContain("myedit-wikilink myedit-wikilink-broken");
+  });
+
+  test("renders standalone images as block widgets and inline images as span widgets", () => {
+    const doc = [
+      "![standalone](https://example.com/standalone.svg)",
+      "",
+      "Before ![inline](https://example.com/inline.svg) after",
+      "",
+      "- ![list-item](https://example.com/list.svg)",
+    ].join("\n");
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const lp = state.field(livePreviewField);
+
+    const images: Array<{ from: number; to: number; block: boolean; widget: ImageWidget }> = [];
+    lp.decorations.between(0, doc.length, (from, to, value) => {
+      if (value.spec.widget instanceof ImageWidget) {
+        images.push({
+          from,
+          to,
+          block: Boolean(value.spec.block),
+          widget: value.spec.widget,
+        });
+      }
+    });
+
+    expect(images.length).toBe(3);
+    expect(images[0].block).toBe(true);
+    expect(images[1].block).toBe(false);
+    expect(images[2].block).toBe(false);
+
+    const standaloneWidget = images[0].widget;
+    const inlineSameCoords = new ImageWidget(
+      "https://example.com/standalone.svg",
+      "standalone",
+      images[0].from,
+      1,
+      false,
+    );
+    expect(standaloneWidget.eq(inlineSameCoords)).toBe(false);
+
+    const origDocument = globalThis.document;
+    const makeEl = (tag: string) => ({
+      tagName: tag.toUpperCase(),
+      className: "",
+      type: "",
+      src: "",
+      alt: "",
+      loading: "",
+      innerHTML: "",
+      attributes: new Map<string, string>(),
+      children: [] as unknown[],
+      setAttribute(name: string, val: string) {
+        this.attributes.set(name, val);
+      },
+      appendChild(child: unknown) {
+        this.children.push(child);
+        return child;
+      },
+      addEventListener() {},
+    });
+    (globalThis as unknown as { document: { createElement: (tag: string) => unknown } }).document =
+      {
+        createElement: makeEl,
+      };
+    try {
+      const mockView = createMockView(state).view;
+      const blockEl = images[0].widget.toDOM(mockView) as unknown as ReturnType<typeof makeEl>;
+      const inlineEl = images[1].widget.toDOM(mockView) as unknown as ReturnType<typeof makeEl>;
+      expect(blockEl.tagName).toBe("DIV");
+      expect(blockEl.className).toContain("myedit-image-block");
+      expect(inlineEl.tagName).toBe("SPAN");
+      expect(inlineEl.className).not.toContain("myedit-image-block");
+    } finally {
+      (globalThis as unknown as { document: typeof origDocument }).document = origDocument;
+    }
   });
 });
 

@@ -884,9 +884,11 @@ function buildLivePreview(
           const inSourceMode = sourceModeLines.has(line.number) && activeLines.has(line.number);
           if (!inSourceMode) {
             replacedBlocks.push({ from, to });
+            const isBlock = from === line.from && to === line.to;
             decorations.push(
               Decoration.replace({
-                widget: new ImageWidget(imgMatch[2], imgMatch[1], from, line.number),
+                widget: new ImageWidget(imgMatch[2], imgMatch[1], from, line.number, isBlock),
+                ...(isBlock ? { block: true } : {}),
               }).range(from, to),
             );
           } else {
