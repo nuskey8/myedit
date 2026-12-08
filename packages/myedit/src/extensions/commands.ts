@@ -1,6 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
-import { EditorSelection, Prec } from "@codemirror/state";
+import { countColumn, EditorSelection, Facet, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import type { IndentOptions, IndentType } from "../types.ts";
 import { detectYamlFrontmatter } from "../widgets/frontmatter.ts";
 import { featuresConfigFacet } from "./live-preview.ts";
 import { toggleSourceModeEffect } from "./source-toggle.ts";
@@ -57,8 +58,32 @@ function insertLinkCommand(view: EditorView): boolean {
 const TASK_LIST_RE = /^(\s*)([-*+])\s+\[([ xX])\]\s+(.*)$/;
 const BULLET_LIST_RE = /^(\s*)([-*+])\s+(.*)$/;
 const ORDERED_LIST_RE = /^(\s*)(\d+)\.\s+(.*)$/;
-const LIST_INDENT = "    ";
-const LIST_OUTDENT_RE = /^(?: {1,4}|\t)/;
+const DEFAULT_INDENT_SIZE = 4;
+
+export interface ResolvedIndentConfig {
+  type: IndentType;
+  size: number;
+  unit: string;
+}
+
+/** Normalizes user-provided indent settings into a concrete type, width, and unit string. */
+export function resolveIndentConfig(options?: IndentOptions): ResolvedIndentConfig {
+  const type: IndentType = options?.type === "tab" ? "tab" : "space";
+  const rawSize = options?.size;
+  const size =
+    typeof rawSize === "number" && Number.isFinite(rawSize) && Math.floor(rawSize) >= 1
+      ? Math.floor(rawSize)
+      : DEFAULT_INDENT_SIZE;
+  return {
+    type,
+    size,
+    unit: type === "tab" ? "\t" : " ".repeat(size),
+  };
+}
+
+export const indentConfigFacet = Facet.define<IndentOptions, ResolvedIndentConfig>({
+  combine: (values) => resolveIndentConfig(values[values.length - 1]),
+});
 
 function isListLine(text: string): boolean {
   return ORDERED_LIST_RE.test(text) || TASK_LIST_RE.test(text) || BULLET_LIST_RE.test(text);
@@ -93,32 +118,58 @@ function findListStartLine(doc: EditorView["state"]["doc"], lineNumber: number):
   return start;
 }
 
-function computeNextListIndent(text: string, oldIndent: string, outdent: boolean): string {
-  if (!outdent) {
-    return `${oldIndent}${LIST_INDENT}`;
+function formatIndent(columns: number, config: ResolvedIndentConfig): string {
+  if (config.type === "tab") {
+    const tabs = Math.floor(columns / config.size);
+    const spaces = columns % config.size;
+    return `${"\t".repeat(tabs)}${" ".repeat(spaces)}`;
   }
-  const leading = LIST_OUTDENT_RE.exec(text);
-  return leading ? oldIndent.slice(leading[0].length) : oldIndent;
+  return " ".repeat(columns);
+}
+
+function computeNextIndent(
+  oldIndent: string,
+  config: ResolvedIndentConfig,
+  outdent: boolean,
+): string {
+  if (!outdent) {
+    return `${config.unit}${oldIndent}`;
+  }
+  if (!oldIndent) return "";
+  const col = countColumn(oldIndent, config.size);
+  const targetCol = Math.max(0, col - config.size);
+  return formatIndent(targetCol, config);
 }
 
 function pushLineIndentChange(
   changes: Array<{ from: number; to: number; insert: string }>,
   docLine: { from: number; text: string },
+  config: ResolvedIndentConfig,
   outdent: boolean,
   skipBlank: boolean,
 ): void {
   if (!outdent) {
     if (!skipBlank || docLine.text.trim().length > 0) {
-      changes.push({ from: docLine.from, to: docLine.from, insert: LIST_INDENT });
+      changes.push({ from: docLine.from, to: docLine.from, insert: config.unit });
     }
     return;
   }
-  const leading = LIST_OUTDENT_RE.exec(docLine.text);
-  if (leading) {
+  const space = /^[ \t]*/.exec(docLine.text)?.[0] ?? "";
+  if (!space) return;
+  const nextIndent = computeNextIndent(space, config, true);
+  let keep = 0;
+  while (
+    keep < space.length &&
+    keep < nextIndent.length &&
+    space.charCodeAt(keep) === nextIndent.charCodeAt(keep)
+  ) {
+    keep++;
+  }
+  if (keep < space.length || keep < nextIndent.length) {
     changes.push({
-      from: docLine.from,
-      to: docLine.from + leading[0].length,
-      insert: "",
+      from: docLine.from + keep,
+      to: docLine.from + space.length,
+      insert: nextIndent.slice(keep),
     });
   }
 }
@@ -126,6 +177,7 @@ function pushLineIndentChange(
 function buildListIndentChanges(
   doc: EditorView["state"]["doc"],
   targetLines: Set<number>,
+  config: ResolvedIndentConfig,
   outdent: boolean,
 ): Array<{ from: number; to: number; insert: string }> {
   let minTarget = Infinity;
@@ -140,9 +192,9 @@ function buildListIndentChanges(
   const changes: Array<{ from: number; to: number; insert: string }> = [];
   let recomputing = false;
 
-  const clearDeeperCounters = (indentLen: number): void => {
+  const clearDeeperCounters = (indentCols: number): void => {
     for (const key of counters.keys()) {
-      if (key > indentLen) counters.delete(key);
+      if (key > indentCols) counters.delete(key);
     }
   };
 
@@ -154,23 +206,21 @@ function buildListIndentChanges(
     if (ord) {
       const oldIndent = ord[1];
       const oldNumStr = ord[2];
-      const effectiveIndent = isTarget
-        ? computeNextListIndent(docLine.text, oldIndent, outdent)
-        : oldIndent;
-      const indentLen = effectiveIndent.length;
-      clearDeeperCounters(indentLen);
+      const effectiveIndent = isTarget ? computeNextIndent(oldIndent, config, outdent) : oldIndent;
+      const indentCols = countColumn(effectiveIndent, config.size);
+      clearDeeperCounters(indentCols);
 
       if (isTarget) {
         recomputing = true;
       }
 
       if (!recomputing) {
-        counters.set(indentLen, Number(oldNumStr));
+        counters.set(indentCols, Number(oldNumStr));
         continue;
       }
 
-      const nextNum = (counters.get(indentLen) ?? 0) + 1;
-      counters.set(indentLen, nextNum);
+      const nextNum = (counters.get(indentCols) ?? 0) + 1;
+      counters.set(indentCols, nextNum);
       const nextNumStr = String(nextNum);
       if (effectiveIndent !== oldIndent) {
         changes.push({
@@ -191,16 +241,14 @@ function buildListIndentChanges(
     const bullet = BULLET_LIST_RE.exec(docLine.text) ?? TASK_LIST_RE.exec(docLine.text);
     if (bullet) {
       const oldIndent = bullet[1];
-      const effectiveIndent = isTarget
-        ? computeNextListIndent(docLine.text, oldIndent, outdent)
-        : oldIndent;
-      const indentLen = effectiveIndent.length;
-      clearDeeperCounters(indentLen);
-      counters.delete(indentLen);
+      const effectiveIndent = isTarget ? computeNextIndent(oldIndent, config, outdent) : oldIndent;
+      const indentCols = countColumn(effectiveIndent, config.size);
+      clearDeeperCounters(indentCols);
+      counters.delete(indentCols);
 
       if (isTarget) {
         recomputing = true;
-        pushLineIndentChange(changes, docLine, outdent, false);
+        pushLineIndentChange(changes, docLine, config, outdent, false);
       }
       continue;
     }
@@ -209,7 +257,7 @@ function buildListIndentChanges(
     recomputing = false;
 
     if (isTarget) {
-      pushLineIndentChange(changes, docLine, outdent, true);
+      pushLineIndentChange(changes, docLine, config, outdent, true);
     }
 
     if (l >= maxTarget) break;
@@ -279,13 +327,15 @@ function smartListEnter(view: EditorView): boolean {
     const changes: Array<{ from: number; to: number; insert: string }> = [
       { from: sel.head, to: sel.head, insert: nextPrefix },
     ];
+    const indentCols = countColumn(indent, state.tabSize);
     let expected = nextNum + 1;
     for (let l = line.number + 1; l <= state.doc.lines; l++) {
       const nextLine = state.doc.line(l);
       const nextOrd = ORDERED_LIST_RE.exec(nextLine.text);
       if (nextOrd) {
-        if (nextOrd[1].length < indent.length) break;
-        if (nextOrd[1].length > indent.length) continue;
+        const nextCols = countColumn(nextOrd[1], state.tabSize);
+        if (nextCols < indentCols) break;
+        if (nextCols > indentCols) continue;
         const expectedStr = String(expected);
         if (nextOrd[2] !== expectedStr) {
           changes.push({
@@ -324,7 +374,8 @@ function smartListIndent(view: EditorView, outdent: boolean): boolean {
   }
   if (!hasList) return false;
 
-  const changes = buildListIndentChanges(state.doc, targetLines, outdent);
+  const config = state.facet(indentConfigFacet);
+  const changes = buildListIndentChanges(state.doc, targetLines, config, outdent);
   if (changes.length === 0) return true;
 
   const changeSet = state.changes(changes);

@@ -117,16 +117,26 @@ const content = ref("# Hello Vue");
 
 #### `MyEditOptions`
 
-| オプション       | 型                              | デフォルト    | 説明                                    |
-| :--------------- | :------------------------------ | :------------ | :-------------------------------------- |
-| `value`          | `string`                        | `''`          | Markdown テキスト                       |
-| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`      | カラーテーマ                            |
-| `placeholder`    | `string`                        | `undefined`   | 空のときに表示するプレースホルダ        |
-| `readOnly`       | `boolean`                       | `false`       | 読み取り専用モード                      |
-| `features`       | `MyEditFeatures`                | すべて `true` | 各記法・コマンド・機能の有効 / 無効設定 |
-| `wikilink`       | `WikiLinkOptions`               | `undefined`   | WikiLink の解決・補完・クリック設定     |
-| `onChange`       | `(value: string) => void`       | `undefined`   | ドキュメント変更時のコールバック        |
-| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`   | カーソル位置変更時のコールバック        |
+| オプション       | 型                              | デフォルト                   | 説明                                       |
+| :--------------- | :------------------------------ | :--------------------------- | :----------------------------------------- |
+| `value`          | `string`                        | `''`                         | Markdown テキスト                          |
+| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | カラーテーマ                               |
+| `placeholder`    | `string`                        | `undefined`                  | 空のときに表示するプレースホルダ           |
+| `readOnly`       | `boolean`                       | `false`                      | 読み取り専用モード                         |
+| `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | インデント種別 (`'space'` \| `'tab'`) と幅 |
+| `features`       | `MyEditFeatures`                | すべて `true`                | 各記法・コマンド・機能の有効 / 無効設定    |
+| `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
+| `onChange`       | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
+| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
+
+#### `IndentOptions`
+
+```ts
+interface IndentOptions {
+  type?: "space" | "tab"; // デフォルト: "space"
+  size?: number; // デフォルト: 4
+}
+```
 
 #### `MyEditFeatures`
 
@@ -158,17 +168,18 @@ interface WikiLinkOptions {
 
 #### `MyEdit`
 
-| メソッド                               | 説明                                                   |
-| :------------------------------------- | :----------------------------------------------------- |
-| `getValue(): string`                   | 現在の Markdown テキストを取得                         |
-| `setValue(value: string): void`        | Markdown テキストを設定                                |
-| `setTheme(theme: MyEditTheme): void`   | テーマを切替                                           |
-| `setReadOnly(readOnly: boolean): void` | 読み取り専用かどうかを切替                             |
-| `getCursorPosition(): CursorPosition`  | 現在のカーソル位置 (`line`, `column`, `offset`) を取得 |
-| `getSelection(): MyEditSelection`      | 現在の選択範囲 (`from`, `to`, `text`) を取得           |
-| `insertText(text: string): void`       | 現在のカーソル位置にテキストを挿入                     |
-| `focus(): void`                        | エディタにフォーカスを当てる                           |
-| `destroy(): void`                      | エディタを破棄し DOM・リスナーを解放                   |
+| メソッド                                 | 説明                                                   |
+| :--------------------------------------- | :----------------------------------------------------- |
+| `getValue(): string`                     | 現在の Markdown テキストを取得                         |
+| `setValue(value: string): void`          | Markdown テキストを設定                                |
+| `setTheme(theme: MyEditTheme): void`     | テーマを切替                                           |
+| `setReadOnly(readOnly: boolean): void`   | 読み取り専用かどうかを切替                             |
+| `setIndent(indent: IndentOptions): void` | インデント種別・幅を更新                               |
+| `getCursorPosition(): CursorPosition`    | 現在のカーソル位置 (`line`, `column`, `offset`) を取得 |
+| `getSelection(): MyEditSelection`        | 現在の選択範囲 (`from`, `to`, `text`) を取得           |
+| `insertText(text: string): void`         | 現在のカーソル位置にテキストを挿入                     |
+| `focus(): void`                          | エディタにフォーカスを当てる                           |
+| `destroy(): void`                        | エディタを破棄し DOM・リスナーを解放                   |
 
 ## ショートカット & スラッシュコマンド
 

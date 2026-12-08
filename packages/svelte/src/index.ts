@@ -20,6 +20,7 @@ export function myedit(
     theme: initialOptions.theme,
     placeholder: initialOptions.placeholder,
     readOnly: initialOptions.readOnly,
+    indent: initialOptions.indent,
     features: initialOptions.features,
     wikilink: initialOptions.wikilink,
     onChange: (val) => currentOptions.onChange?.(val),
@@ -39,6 +40,9 @@ export function myedit(
       }
       if (nextOptions.readOnly !== undefined) {
         editor.setReadOnly(nextOptions.readOnly);
+      }
+      if (nextOptions.indent !== undefined) {
+        editor.setIndent(nextOptions.indent);
       }
     },
     destroy() {

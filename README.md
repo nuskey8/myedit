@@ -117,16 +117,26 @@ const content = ref("# Hello Vue");
 
 #### `MyEditOptions`
 
-| Option           | Type                            | Default     | Description                                       |
-| :--------------- | :------------------------------ | :---------- | :------------------------------------------------ |
-| `value`          | `string`                        | `''`        | Markdown text                                     |
-| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`    | Color theme                                       |
-| `placeholder`    | `string`                        | `undefined` | Placeholder shown when empty                      |
-| `readOnly`       | `boolean`                       | `false`     | Read-only mode                                    |
-| `features`       | `MyEditFeatures`                | All `true`  | Enable/disable syntax, commands, and features     |
-| `wikilink`       | `WikiLinkOptions`               | `undefined` | WikiLink resolution, completion, and click config |
-| `onChange`       | `(value: string) => void`       | `undefined` | Callback fired when the document changes          |
-| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined` | Callback fired when the cursor position changes   |
+| Option           | Type                            | Default                      | Description                                            |
+| :--------------- | :------------------------------ | :--------------------------- | :----------------------------------------------------- |
+| `value`          | `string`                        | `''`                         | Markdown text                                          |
+| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | Color theme                                            |
+| `placeholder`    | `string`                        | `undefined`                  | Placeholder shown when empty                           |
+| `readOnly`       | `boolean`                       | `false`                      | Read-only mode                                         |
+| `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | Indentation character (`'space'` \| `'tab'`) and width |
+| `features`       | `MyEditFeatures`                | All `true`                   | Enable/disable syntax, commands, and features          |
+| `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
+| `onChange`       | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
+| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
+
+#### `IndentOptions`
+
+```ts
+interface IndentOptions {
+  type?: "space" | "tab"; // Default: "space"
+  size?: number; // Default: 4
+}
+```
 
 #### `MyEditFeatures`
 
@@ -158,17 +168,18 @@ interface WikiLinkOptions {
 
 #### `MyEdit`
 
-| Method                                 | Description                                                  |
-| :------------------------------------- | :----------------------------------------------------------- |
-| `getValue(): string`                   | Get the current Markdown text                                |
-| `setValue(value: string): void`        | Set the Markdown text                                        |
-| `setTheme(theme: MyEditTheme): void`   | Switch the theme                                             |
-| `setReadOnly(readOnly: boolean): void` | Toggle read-only mode                                        |
-| `getCursorPosition(): CursorPosition`  | Get the current cursor position (`line`, `column`, `offset`) |
-| `getSelection(): MyEditSelection`      | Get the current selection range (`from`, `to`, `text`)       |
-| `insertText(text: string): void`       | Insert text at the current cursor position                   |
-| `focus(): void`                        | Focus the editor                                             |
-| `destroy(): void`                      | Destroy the editor and release DOM elements and listeners    |
+| Method                                   | Description                                                  |
+| :--------------------------------------- | :----------------------------------------------------------- |
+| `getValue(): string`                     | Get the current Markdown text                                |
+| `setValue(value: string): void`          | Set the Markdown text                                        |
+| `setTheme(theme: MyEditTheme): void`     | Switch the theme                                             |
+| `setReadOnly(readOnly: boolean): void`   | Toggle read-only mode                                        |
+| `setIndent(indent: IndentOptions): void` | Update indentation style and width                           |
+| `getCursorPosition(): CursorPosition`    | Get the current cursor position (`line`, `column`, `offset`) |
+| `getSelection(): MyEditSelection`        | Get the current selection range (`from`, `to`, `text`)       |
+| `insertText(text: string): void`         | Insert text at the current cursor position                   |
+| `focus(): void`                          | Focus the editor                                             |
+| `destroy(): void`                        | Destroy the editor and release DOM elements and listeners    |
 
 ## Shortcuts & Slash Commands
 

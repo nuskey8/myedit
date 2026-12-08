@@ -5,6 +5,7 @@ import {
   type CompletionSource,
 } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { indentUnit } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import { languages } from "@codemirror/language-data";
@@ -26,12 +27,29 @@ import {
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
 import {
+  indentConfigFacet,
   markdownCommandsKeymap,
+  resolveIndentConfig,
   slashCommandSource,
   smartEditHandlers,
 } from "./extensions/commands.ts";
 import { myEditBaseTheme, myEditSyntaxHighlighting } from "./extensions/theme.ts";
-import type { CursorPosition, MyEditOptions, MyEditSelection, MyEditTheme } from "./types.ts";
+import type {
+  CursorPosition,
+  IndentOptions,
+  MyEditOptions,
+  MyEditSelection,
+  MyEditTheme,
+} from "./types.ts";
+
+function buildIndentExtensions(options?: IndentOptions) {
+  const resolved = resolveIndentConfig(options);
+  return [
+    indentConfigFacet.of(options ?? {}),
+    indentUnit.of(resolved.unit),
+    EditorState.tabSize.of(resolved.size),
+  ];
+}
 
 function resolveTheme(theme: MyEditTheme): "light" | "dark" {
   if (theme === "auto") {
@@ -48,6 +66,7 @@ export class MyEdit {
   private readonly root: HTMLDivElement;
   private readonly view: EditorView;
   private readonly readOnlyCompartment = new Compartment();
+  private readonly indentCompartment = new Compartment();
   private theme: MyEditTheme;
   private mediaQuery: MediaQueryList | null = null;
   private readonly onMediaChange = (): void => {
@@ -175,6 +194,7 @@ export class MyEdit {
       blockSelectionPlugin,
       replacedBlockDeleteKeymap,
       this.readOnlyCompartment.of(EditorState.readOnly.of(options.readOnly ?? false)),
+      this.indentCompartment.of(buildIndentExtensions(options.indent)),
       updateListener,
     ];
 
@@ -217,6 +237,12 @@ export class MyEdit {
   setReadOnly(readOnly: boolean): void {
     this.view.dispatch({
       effects: this.readOnlyCompartment.reconfigure(EditorState.readOnly.of(readOnly)),
+    });
+  }
+
+  setIndent(indent: IndentOptions): void {
+    this.view.dispatch({
+      effects: this.indentCompartment.reconfigure(buildIndentExtensions(indent)),
     });
   }
 

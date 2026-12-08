@@ -13,6 +13,7 @@ import {
 import {
   createMyEdit,
   type CursorPosition,
+  type IndentOptions,
   type MyEdit,
   type MyEditFeatures,
   type MyEditOptions,
@@ -59,6 +60,10 @@ export const MyEditEditor = defineComponent({
       type: Boolean,
       default: false,
     },
+    indent: {
+      type: Object as PropType<IndentOptions>,
+      default: undefined,
+    },
     features: {
       type: Object as PropType<MyEditFeatures>,
       default: undefined,
@@ -84,6 +89,7 @@ export const MyEditEditor = defineComponent({
         theme: props.theme,
         placeholder: props.placeholder,
         readOnly: props.readOnly,
+        indent: props.indent,
         features: props.features,
         wikilink: props.wikilink,
         onChange: (val) => emit("update:modelValue", val),
@@ -107,6 +113,13 @@ export const MyEditEditor = defineComponent({
     watch(
       () => props.readOnly,
       (ro) => editorRef.value?.setReadOnly(ro),
+    );
+    watch(
+      () => props.indent,
+      (indent) => {
+        if (indent !== undefined) editorRef.value?.setIndent(indent);
+      },
+      { deep: true },
     );
 
     expose({ editor: editorRef });
