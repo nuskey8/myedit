@@ -29,6 +29,7 @@ export function useMyEdit(
       indent: initial.indent,
       features: initial.features,
       wikilink: initial.wikilink,
+      embeds: initial.embeds,
       onChange: (val) => optionsRef.current.onChange?.(val),
       onCursorChange: (pos) => optionsRef.current.onCursorChange?.(pos),
     });

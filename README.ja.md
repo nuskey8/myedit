@@ -126,6 +126,7 @@ const content = ref("# Hello Vue");
 | `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | インデント種別 (`'space'` \| `'tab'`) と幅 |
 | `features`       | `MyEditFeatures`                | すべて `true`                | 各記法・コマンド・機能の有効 / 無効設定    |
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
+| `embeds`         | `EmbedProvider[]`               | `undefined`                  | 独自形式の埋め込みプロバイダ               |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
 
@@ -163,6 +164,34 @@ interface WikiLinkOptions {
   resolve?: (target: string) => boolean;
   complete?: (query: string) => WikiLinkItem[] | Promise<WikiLinkItem[]>;
   onClick?: (target: string) => void;
+}
+```
+
+#### `EmbedProvider`
+
+独自URLや独自記法をiframeまたは任意のDOM要素として埋め込むためのプロバイダです。組み込みの埋め込み（`youtube`, `x`, `docswell`, `slideshare`, `speakerdeck`, `codepen`, `codesandbox`, `figma`, `spotify`, `vimeo`, `loom`）も同じ仕組みで実装されており、同じ `name` を指定すると個別に差し替え・無効化（`match: () => null`）できます。`builtinEmbeds` / `builtinEmbedProviders` もエクスポートしています。
+
+```ts
+interface EmbedProvider {
+  name?: string;
+  match: (line: string) => IframeEmbedResult | CustomEmbedResult | null | undefined;
+}
+
+interface IframeEmbedResult {
+  provider?: string;
+  embedUrl: string;
+  aspectRatio?: string;
+  defaultHeight?: number;
+}
+
+interface CustomEmbedResult {
+  provider?: string;
+  defaultHeight?: number;
+  render: (
+    container: HTMLElement,
+    context: EmbedRenderContext,
+  ) => HTMLElement | (() => void) | void;
+  destroy?: (container: HTMLElement) => void;
 }
 ```
 

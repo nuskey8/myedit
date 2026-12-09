@@ -17,6 +17,7 @@ import {
   collectListIndentTargets,
   compositionStateEffect,
   editorFocusedEffect,
+  embedsConfigFacet,
   featuresConfigFacet,
   initialFocusFacet,
   livePreviewField,
@@ -24,7 +25,13 @@ import {
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
 import { toggleSourceModeEffect } from "./extensions/source-toggle.ts";
-import { parseEmbedUrl } from "./widgets/embed.ts";
+import {
+  builtinEmbeds,
+  EmbedWidget,
+  matchEmbed,
+  parseEmbedUrl,
+  resolveEmbedProviders,
+} from "./widgets/embed.ts";
 import {
   detectYamlFrontmatter,
   parseYamlFrontmatter,
@@ -1181,5 +1188,183 @@ describe("IME composition safety around closing delimiters", () => {
       { from: 0, to: 2, hasWidget: false },
       { from: 5, to: 7, hasWidget: false },
     ]);
+  });
+});
+
+describe("custom embeds (embedsConfigFacet & EmbedWidget)", () => {
+  test("matchEmbed evaluates providers in order and returns first match", () => {
+    const providers = [
+      {
+        name: "first",
+        match: (line: string) =>
+          line.startsWith("@card:")
+            ? {
+                provider: "Card",
+                defaultHeight: 120,
+                render: () => {},
+              }
+            : null,
+      },
+      {
+        name: "second",
+        match: (line: string) =>
+          line.startsWith("https://custom.example.com/")
+            ? {
+                provider: "CustomIframe",
+                embedUrl: `${line}/embed`,
+                aspectRatio: "16 / 9",
+              }
+            : null,
+      },
+    ];
+
+    const first = matchEmbed("@card:hello", providers);
+    expect(first?.providerIndex).toBe(0);
+    expect(first?.result.provider).toBe("Card");
+
+    const second = matchEmbed("https://custom.example.com/123", providers);
+    expect(second?.providerIndex).toBe(1);
+    expect(second && "embedUrl" in second.result ? second.result.embedUrl : null).toBe(
+      "https://custom.example.com/123/embed",
+    );
+
+    expect(matchEmbed("plain text", providers)).toBeNull();
+  });
+
+  test("resolveEmbedProviders replaces or disables built-in providers by name", () => {
+    const disabledYoutube = resolveEmbedProviders([{ name: "youtube", match: () => null }]);
+    expect(matchEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ", disabledYoutube)).toBeNull();
+    // Other built-in providers still work
+    expect(matchEmbed("https://vimeo.com/76979871", disabledYoutube)?.providerName).toBe("vimeo");
+
+    const replacedYoutube = resolveEmbedProviders([
+      {
+        name: "youtube",
+        match: (line: string) =>
+          line.includes("youtube.com")
+            ? { provider: "MyYT", embedUrl: "https://my-yt.example.com/embed" }
+            : null,
+      },
+    ]);
+    const matched = matchEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ", replacedYoutube);
+    expect(matched?.result.provider).toBe("MyYT");
+    expect(replacedYoutube.filter((p) => p.name === "youtube").length).toBe(1);
+    expect(builtinEmbeds.youtube.name).toBe("youtube");
+  });
+
+  test("replaces custom embed syntax lines with EmbedWidget and supports source toggle", () => {
+    const doc = "# Title\n\n@widget:demo\n\nParagraph";
+    const providers = [
+      {
+        name: "demo-widget",
+        match: (line: string) => {
+          const m = /^@widget:([a-z0-9-]+)$/.exec(line);
+          if (!m) return null;
+          return {
+            provider: "Demo",
+            defaultHeight: 160,
+            render: (container: HTMLElement) => {
+              container.textContent = m[1];
+            },
+          };
+        },
+      },
+    ];
+
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(0),
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        embedsConfigFacet.of(providers),
+        livePreviewField,
+      ],
+    });
+
+    const preview = state.field(livePreviewField);
+    const widgetLine = state.doc.line(3);
+    expect(preview.replacedBlocks).toContainEqual({ from: widgetLine.from, to: widgetLine.to });
+
+    const widgets: unknown[] = [];
+    const cursor = preview.decorations.iter();
+    while (cursor.value) {
+      if (
+        cursor.from === widgetLine.from &&
+        cursor.to === widgetLine.to &&
+        cursor.value.spec.widget
+      ) {
+        widgets.push(cursor.value.spec.widget);
+      }
+      cursor.next();
+    }
+    expect(widgets.length).toBe(1);
+    expect(widgets[0]).toBeInstanceOf(EmbedWidget);
+
+    // Toggle source mode on line 3
+    state = state.update({
+      selection: EditorSelection.cursor(widgetLine.from),
+      effects: toggleSourceModeEffect.of({ line: 3, pos: widgetLine.from, height: 160 }),
+    }).state;
+    const afterToggle = state.field(livePreviewField);
+    expect(afterToggle.replacedBlocks).not.toContainEqual({
+      from: widgetLine.from,
+      to: widgetLine.to,
+    });
+  });
+
+  test("custom embed providers take precedence over built-in embeds and respect features.embeds = false", () => {
+    const doc = "https://www.youtube.com/watch?v=dQw4w9WgXcQ\n\nParagraph";
+    const overrideProvider = [
+      {
+        name: "youtube",
+        match: (line: string) =>
+          line.includes("youtube.com")
+            ? {
+                provider: "CustomYT",
+                embedUrl: "https://custom-yt.example.com/embed",
+                defaultHeight: 300,
+              }
+            : null,
+      },
+    ];
+
+    const stateEnabled = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        embedsConfigFacet.of(overrideProvider),
+        livePreviewField,
+      ],
+    });
+
+    const line1 = stateEnabled.doc.line(1);
+    let foundWidget: unknown = null;
+    const cur = stateEnabled.field(livePreviewField).decorations.iter();
+    while (cur.value) {
+      if (cur.from === line1.from && cur.to === line1.to && cur.value.spec.widget) {
+        foundWidget = cur.value.spec.widget;
+      }
+      cur.next();
+    }
+    expect(foundWidget).toBeInstanceOf(EmbedWidget);
+    expect((foundWidget as EmbedWidget).estimatedHeight).toBe(300);
+
+    const stateDisabled = EditorState.create({
+      doc: "@widget:demo\n\nParagraph",
+      selection: EditorSelection.cursor(0),
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        featuresConfigFacet.of({ embeds: false }),
+        embedsConfigFacet.of([
+          {
+            match: (line: string) =>
+              line === "@widget:demo" ? { render: () => {}, defaultHeight: 100 } : null,
+          },
+        ]),
+        livePreviewField,
+      ],
+    });
+    expect(stateDisabled.field(livePreviewField).replacedBlocks).toEqual([]);
   });
 });
