@@ -23,7 +23,7 @@
     },
     "demo": {
       "name": "myedit-demo",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@myedit/core": "workspace:*",
         "@myedit/preact": "workspace:*",
@@ -35,7 +35,7 @@
     },
     "packages/myedit": {
       "name": "@myedit/core",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.8.1",
@@ -60,50 +60,50 @@
     },
     "packages/preact": {
       "name": "@myedit/preact",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "devDependencies": {
         "@myedit/core": "workspace:*",
         "preact": "^10.26.4",
       },
       "peerDependencies": {
-        "@myedit/core": "^0.3.0",
+        "@myedit/core": "^0.4.0",
         "preact": ">=10",
       },
     },
     "packages/react": {
       "name": "@myedit/react",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "devDependencies": {
         "@myedit/core": "workspace:*",
         "@types/react": "^19.0.0",
         "react": "^19.0.0",
       },
       "peerDependencies": {
-        "@myedit/core": "^0.3.0",
+        "@myedit/core": "^0.4.0",
         "react": ">=18",
       },
     },
     "packages/svelte": {
       "name": "@myedit/svelte",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "devDependencies": {
         "@myedit/core": "workspace:*",
         "svelte": "^5.0.0",
       },
       "peerDependencies": {
-        "@myedit/core": "^0.3.0",
+        "@myedit/core": "^0.4.0",
         "svelte": ">=4",
       },
     },
     "packages/vue": {
       "name": "@myedit/vue",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "devDependencies": {
         "@myedit/core": "workspace:*",
         "vue": "^3.5.0",
       },
       "peerDependencies": {
-        "@myedit/core": "^0.3.0",
+        "@myedit/core": "^0.4.0",
         "vue": ">=3",
       },
     },
