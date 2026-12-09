@@ -26,9 +26,13 @@ import lightbulbSvg from "../assets/icons/lucide/lightbulb.svg";
 import messageSquareWarningSvg from "../assets/icons/lucide/message-square-warning.svg";
 import octagonAlertSvg from "../assets/icons/lucide/octagon-alert.svg";
 import triangleAlertSvg from "../assets/icons/lucide/triangle-alert.svg";
-import type { AlertType, MyEditFeatures, WikiLinkOptions } from "../types.ts";
+import type { AlertType, EmbedProvider, MyEditFeatures, WikiLinkOptions } from "../types.ts";
 import { CheckboxWidget } from "../widgets/checkbox.ts";
-import { EmbedWidget, parseEmbedUrl } from "../widgets/embed.ts";
+import {
+  EmbedWidget,
+  matchEmbed,
+  resolveEmbedProviders,
+} from "../widgets/embed.ts";
 import {
   addYamlSourceHighlights,
   detectYamlFrontmatter,
@@ -92,6 +96,19 @@ class AlertTitleWidget extends WidgetType {
 
 export const wikilinkConfigFacet = Facet.define<WikiLinkOptions, WikiLinkOptions>({
   combine: (values) => values[values.length - 1] ?? {},
+});
+
+export const embedsConfigFacet = Facet.define<
+  EmbedProvider[],
+  { providers: EmbedProvider[]; hasCustom: boolean }
+>({
+  combine: (values) => {
+    const custom = values.flat();
+    return {
+      providers: resolveEmbedProviders(custom),
+      hasCustom: custom.length > 0,
+    };
+  },
 });
 
 export const featuresConfigFacet = Facet.define<MyEditFeatures, Required<MyEditFeatures>>({
@@ -913,7 +930,7 @@ function buildLivePreview(
     replacedBlocks.sort((a, b) => a.from - b.from);
   }
   const existingReplacedCount = replacedBlocks.length;
-  const checkEmbedsOrCards = features.embeds || features.linkCards;
+  const embedsConfig = features.embeds ? state.facet(embedsConfigFacet) : null;
   const wikilinkConfig = features.wikilink ? state.facet(wikilinkConfigFacet) : null;
 
   // 3. Single-pass scan for Standalone URLs (Embed / Link Card) and Inline Syntax
@@ -941,22 +958,17 @@ function buildLivePreview(
 
     const text = line.text;
 
-    if (checkEmbedsOrCards && text.includes("http")) {
+    if (embedsConfig && (embedsConfig.hasCustom || text.includes("http"))) {
       const trimmed = text.trim();
-      if (
-        (trimmed.startsWith("https://") || trimmed.startsWith("http://")) &&
-        !/\s/.test(trimmed)
-      ) {
-        const embedInfo = features.embeds ? parseEmbedUrl(trimmed) : null;
-        if (embedInfo || features.linkCards) {
+      if (trimmed.length > 0) {
+        const embedMatch = matchEmbed(trimmed, embedsConfig.providers);
+        if (embedMatch) {
           const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
           if (!inSourceMode) {
             replacedBlocks.push({ from: line.from, to: line.to });
             decorations.push(
               Decoration.replace({
-                widget: embedInfo
-                  ? new EmbedWidget(trimmed, embedInfo, line.from, l)
-                  : new LinkCardWidget(trimmed, line.from, l),
+                widget: new EmbedWidget(trimmed, embedMatch, line.from, l),
                 block: true,
               }).range(line.from, line.to),
             );
@@ -974,6 +986,37 @@ function buildLivePreview(
           );
           continue;
         }
+      }
+    }
+
+    if (features.linkCards && text.includes("http")) {
+      const trimmed = text.trim();
+      if (
+        (trimmed.startsWith("https://") || trimmed.startsWith("http://")) &&
+        !/\s/.test(trimmed)
+      ) {
+        const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
+        if (!inSourceMode) {
+          replacedBlocks.push({ from: line.from, to: line.to });
+          decorations.push(
+            Decoration.replace({
+              widget: new LinkCardWidget(trimmed, line.from, l),
+              block: true,
+            }).range(line.from, line.to),
+          );
+          continue;
+        }
+        rawSourceLines.add(l);
+        const targetEmbedH = sourceModeLines.get(l) ?? 0;
+        decorations.push(
+          blockLine(
+            "myedit-embed-source-line",
+            line.from,
+            line.text,
+            targetEmbedH > 0 ? `min-height: ${targetEmbedH}px` : "",
+          ),
+        );
+        continue;
       }
     }
 

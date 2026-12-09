@@ -23,6 +23,7 @@ export function myedit(
     indent: initialOptions.indent,
     features: initialOptions.features,
     wikilink: initialOptions.wikilink,
+    embeds: initialOptions.embeds,
     onChange: (val) => currentOptions.onChange?.(val),
     onCursorChange: (pos) => currentOptions.onCursorChange?.(pos),
   });

@@ -13,6 +13,7 @@ import {
 import {
   createMyEdit,
   type CursorPosition,
+  type EmbedProvider,
   type IndentOptions,
   type MyEdit,
   type MyEditFeatures,
@@ -72,6 +73,10 @@ export const MyEditEditor = defineComponent({
       type: Object as PropType<WikiLinkOptions>,
       default: undefined,
     },
+    embeds: {
+      type: Array as PropType<EmbedProvider[]>,
+      default: undefined,
+    },
   },
   emits: {
     "update:modelValue": (_value: string) => true,
@@ -92,6 +97,7 @@ export const MyEditEditor = defineComponent({
         indent: props.indent,
         features: props.features,
         wikilink: props.wikilink,
+        embeds: props.embeds,
         onChange: (val) => emit("update:modelValue", val),
         onCursorChange: (pos) => emit("cursorChange", pos),
       });

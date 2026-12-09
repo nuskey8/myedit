@@ -126,6 +126,7 @@ const content = ref("# Hello Vue");
 | `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | Indentation character (`'space'` \| `'tab'`) and width |
 | `features`       | `MyEditFeatures`                | All `true`                   | Enable/disable syntax, commands, and features          |
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
+| `embeds`         | `EmbedProvider[]`               | `undefined`                  | Custom embed providers                                 |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
 
@@ -163,6 +164,34 @@ interface WikiLinkOptions {
   resolve?: (target: string) => boolean;
   complete?: (query: string) => WikiLinkItem[] | Promise<WikiLinkItem[]>;
   onClick?: (target: string) => void;
+}
+```
+
+#### `EmbedProvider`
+
+Providers for embedding custom URLs or custom line syntaxes as an iframe or custom DOM element. Built-in embeds (`youtube`, `x`, `docswell`, `slideshare`, `speakerdeck`, `codepen`, `codesandbox`, `figma`, `spotify`, `vimeo`, `loom`) are implemented as `EmbedProvider`s as well; passing a provider with the same `name` replaces or disables (`match: () => null`) it. `builtinEmbeds` and `builtinEmbedProviders` are also exported.
+
+```ts
+interface EmbedProvider {
+  name?: string;
+  match: (line: string) => IframeEmbedResult | CustomEmbedResult | null | undefined;
+}
+
+interface IframeEmbedResult {
+  provider?: string;
+  embedUrl: string;
+  aspectRatio?: string;
+  defaultHeight?: number;
+}
+
+interface CustomEmbedResult {
+  provider?: string;
+  defaultHeight?: number;
+  render: (
+    container: HTMLElement,
+    context: EmbedRenderContext,
+  ) => HTMLElement | (() => void) | void;
+  destroy?: (container: HTMLElement) => void;
 }
 ```
 

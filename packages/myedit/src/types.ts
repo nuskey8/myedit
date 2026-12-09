@@ -42,6 +42,58 @@ export interface WikiLinkOptions {
   onClick?: (target: string) => void;
 }
 
+export interface EmbedRenderContext {
+  /** The matched line text (trimmed) */
+  text: string;
+  /** Current resolved theme ('light' or 'dark') */
+  theme: "light" | "dark";
+  /** Document offset of the start of the line */
+  pos: number;
+  /** 1-based line number */
+  lineNumber: number;
+}
+
+export interface IframeEmbedResult {
+  /** Optional display name of the embed provider */
+  provider?: string;
+  /** iframe src URL */
+  embedUrl: string;
+  /** CSS aspect-ratio (e.g. "16 / 9") */
+  aspectRatio?: string;
+  /** Fallback height in pixels (default: 360) */
+  defaultHeight?: number;
+}
+
+export interface CustomEmbedResult {
+  /** Optional display name of the embed provider */
+  provider?: string;
+  /** Estimated height in pixels for editor layout (default: 200) */
+  defaultHeight?: number;
+  /**
+   * Render custom DOM into the embed container.
+   * Return an HTMLElement to append it, or populate `container` directly.
+   * Return a function to run cleanup when the widget is destroyed.
+   */
+  render: (
+    container: HTMLElement,
+    context: EmbedRenderContext,
+  ) => HTMLElement | (() => void) | void;
+  /** Optional cleanup callback invoked when the widget is destroyed */
+  destroy?: (container: HTMLElement) => void;
+}
+
+export type EmbedMatchResult = IframeEmbedResult | CustomEmbedResult;
+
+export interface EmbedProvider {
+  /** Optional provider name */
+  name?: string;
+  /**
+   * Match a standalone line (trimmed text) and return embed rendering info,
+   * or null/undefined if this provider does not handle the line.
+   */
+  match: (line: string) => EmbedMatchResult | null | undefined;
+}
+
 export interface MyEditFeatures {
   /** YAML frontmatter properties editor (default: true) */
   frontmatter?: boolean;
@@ -84,6 +136,8 @@ export interface MyEditOptions {
   features?: MyEditFeatures;
   /** External WikiLink resolution, completion, and click handling */
   wikilink?: WikiLinkOptions;
+  /** Custom embed providers (evaluated before built-in embed providers) */
+  embeds?: EmbedProvider[];
   /** Called whenever the document content changes */
   onChange?: (value: string) => void;
   /** Called whenever the cursor position changes */
