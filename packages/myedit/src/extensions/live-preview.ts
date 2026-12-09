@@ -28,11 +28,7 @@ import octagonAlertSvg from "../assets/icons/lucide/octagon-alert.svg";
 import triangleAlertSvg from "../assets/icons/lucide/triangle-alert.svg";
 import type { AlertType, EmbedProvider, MyEditFeatures, WikiLinkOptions } from "../types.ts";
 import { CheckboxWidget } from "../widgets/checkbox.ts";
-import {
-  EmbedWidget,
-  matchEmbed,
-  resolveEmbedProviders,
-} from "../widgets/embed.ts";
+import { EmbedWidget, matchEmbed, resolveEmbedProviders } from "../widgets/embed.ts";
 import {
   addYamlSourceHighlights,
   detectYamlFrontmatter,

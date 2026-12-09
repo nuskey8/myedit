@@ -13,7 +13,9 @@ export interface EmbedInfo {
 
 const embedDestroyCallbacks = new WeakMap<HTMLElement, () => void>();
 
-function tryParseHttpUrl(raw: string): { url: string; parsed: URL; host: string; path: string } | null {
+function tryParseHttpUrl(
+  raw: string,
+): { url: string; parsed: URL; host: string; path: string } | null {
   const url = raw.trim();
   if (!/^https?:\/\//i.test(url) || /\s/.test(url)) return null;
   let parsed: URL;
@@ -289,7 +291,9 @@ export const builtinEmbeds = {
 
 export const builtinEmbedProviders: readonly EmbedProvider[] = Object.values(builtinEmbeds);
 
-export function resolveEmbedProviders(customProviders: readonly EmbedProvider[] = []): EmbedProvider[] {
+export function resolveEmbedProviders(
+  customProviders: readonly EmbedProvider[] = [],
+): EmbedProvider[] {
   if (customProviders.length === 0) {
     return [...builtinEmbedProviders];
   }
@@ -428,7 +432,11 @@ export class EmbedWidget extends WidgetType {
       const rendered = result.render(customContainer, context);
       if (typeof rendered === "function") {
         cleanups.push(rendered);
-      } else if (rendered && typeof HTMLElement !== "undefined" && rendered instanceof HTMLElement) {
+      } else if (
+        rendered &&
+        typeof HTMLElement !== "undefined" &&
+        rendered instanceof HTMLElement
+      ) {
         if (rendered.parentNode !== customContainer) {
           customContainer.appendChild(rendered);
         }

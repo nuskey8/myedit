@@ -1232,16 +1232,10 @@ describe("custom embeds (embedsConfigFacet & EmbedWidget)", () => {
   });
 
   test("resolveEmbedProviders replaces or disables built-in providers by name", () => {
-    const disabledYoutube = resolveEmbedProviders([
-      { name: "youtube", match: () => null },
-    ]);
-    expect(
-      matchEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ", disabledYoutube),
-    ).toBeNull();
+    const disabledYoutube = resolveEmbedProviders([{ name: "youtube", match: () => null }]);
+    expect(matchEmbed("https://www.youtube.com/watch?v=dQw4w9WgXcQ", disabledYoutube)).toBeNull();
     // Other built-in providers still work
-    expect(
-      matchEmbed("https://vimeo.com/76979871", disabledYoutube)?.providerName,
-    ).toBe("vimeo");
+    expect(matchEmbed("https://vimeo.com/76979871", disabledYoutube)?.providerName).toBe("vimeo");
 
     const replacedYoutube = resolveEmbedProviders([
       {
@@ -1294,7 +1288,11 @@ describe("custom embeds (embedsConfigFacet & EmbedWidget)", () => {
     const widgets: unknown[] = [];
     const cursor = preview.decorations.iter();
     while (cursor.value) {
-      if (cursor.from === widgetLine.from && cursor.to === widgetLine.to && cursor.value.spec.widget) {
+      if (
+        cursor.from === widgetLine.from &&
+        cursor.to === widgetLine.to &&
+        cursor.value.spec.widget
+      ) {
         widgets.push(cursor.value.spec.widget);
       }
       cursor.next();
