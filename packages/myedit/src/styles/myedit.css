@@ -504,9 +504,15 @@
 
 /* GFM Tables (TanStack Table interactive editor, minimal width + horizontal scroll) */
 .myedit-table-wrapper {
+  width: fit-content;
+  max-width: 100%;
+}
+.myedit-table-wrapper > .myedit-code-toggle-btn {
+  top: 14px;
+}
+.myedit-table-scroll {
   padding: 10px 0 14px 8px;
   margin: 0 0 0 -8px;
-  width: fit-content;
   max-width: calc(100% + 8px);
   overflow-x: auto;
 }
@@ -710,14 +716,32 @@
 .myedit-table-cell-editing {
   background: var(--myedit-surface) !important;
 }
+.myedit-table-cell-editing .myedit-table-cell-content {
+  display: inline-grid;
+  align-items: center;
+}
+.myedit-table-cell-editing .myedit-table-cell-content::after {
+  content: attr(data-value);
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: pre;
+  font: inherit;
+  padding-right: 2px;
+  pointer-events: none;
+}
 .myedit-table-input {
-  min-width: 4ch;
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 1ch;
   border: none;
   outline: none;
   background: transparent;
   color: var(--myedit-fg);
-  font-family: var(--myedit-font-mono);
-  font-size: 0.9em;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
   padding: 0;
   margin: 0;
   user-select: text;

@@ -212,9 +212,12 @@ export class TableWidget extends WidgetType {
 
   override toDOM(view: EditorView): HTMLElement {
     const outer = document.createElement("div");
-    outer.className = "myedit-table-wrapper";
+    outer.className = "myedit-table-wrapper myedit-hover-block";
     indentBlockWidget(outer, view.state, this.blockFrom);
     outer.setAttribute("data-myedit-widget", "table");
+
+    const scroll = document.createElement("div");
+    scroll.className = "myedit-table-scroll";
 
     const parsed = parseMarkdownTable(this.markdown);
     if (!parsed) {
@@ -277,7 +280,7 @@ export class TableWidget extends WidgetType {
     layout.className = "myedit-table-layout";
 
     const rowWrap = document.createElement("div");
-    rowWrap.className = "myedit-table-row-wrap myedit-hover-block";
+    rowWrap.className = "myedit-table-row-wrap";
     rowWrap.tabIndex = -1;
 
     const tableEl = document.createElement("table");
@@ -450,11 +453,12 @@ export class TableWidget extends WidgetType {
       const initialValue = allRows[r]?.[c] ?? "";
       const input = document.createElement("input");
       input.type = "text";
+      input.size = 1;
       input.className = "myedit-table-input";
       input.value = initialValue;
 
       const syncWidth = (): void => {
-        input.style.width = `${Math.max(4, input.value.length + 1)}ch`;
+        contentSpan.dataset.value = input.value;
       };
       syncWidth();
       input.addEventListener("input", syncWidth);
@@ -471,6 +475,7 @@ export class TableWidget extends WidgetType {
         if (finished) return;
         finished = true;
         cellEl.classList.remove("myedit-table-cell-editing");
+        delete contentSpan.dataset.value;
         const sanitized = input.value.replace(/\r?\n/g, " ");
         const changed = save && sanitized !== initialValue;
 
@@ -970,12 +975,13 @@ export class TableWidget extends WidgetType {
     rowWrap.appendChild(tableEl);
     rowWrap.appendChild(selectionBox);
     rowWrap.appendChild(colResizeBar);
-    // Code toggle button placed directly to the right of the table
-    rowWrap.appendChild(createCodeToggleButton(view, this.lineNumber, this.blockFrom));
 
     layout.appendChild(rowWrap);
     layout.appendChild(rowResizeBar);
-    outer.appendChild(layout);
+    scroll.appendChild(layout);
+    outer.appendChild(scroll);
+    // Code toggle button placed outside the scroll container to the top-right of the table
+    outer.appendChild(createCodeToggleButton(view, this.lineNumber, this.blockFrom));
 
     // Restore pending cell focus after keyboard-triggered commit
     const pendingFocus = pendingFocusCells.get(view);
