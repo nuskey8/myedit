@@ -146,6 +146,7 @@ const DECO_FOOTNOTE_REF = Decoration.mark({ class: "myedit-footnote-ref" });
 const DECO_FOOTNOTE_DEF_LINE = Decoration.line({ class: "myedit-footnote-def" });
 const DECO_TASK_DONE_LINE = Decoration.line({ class: "myedit-task-done" });
 const DECO_FENCE_HIDDEN = Decoration.mark({ class: "myedit-codeblock-fence-hidden" });
+const DECO_CODE_TAB_INDENT = Decoration.mark({ class: "myedit-codeblock-tab-indent" });
 const DECO_FM_SOURCE_LINE = Decoration.line({ class: "myedit-frontmatter-source-line" });
 const DECO_FM_SOURCE_BEGIN = Decoration.line({
   class: "myedit-frontmatter-source-line myedit-frontmatter-begin",
@@ -601,13 +602,26 @@ function buildLivePreview(
           sourceModeBlocks.set(startLine.number, endLine.number);
         }
 
+        const blockIndent = blockIndentColumns(state, startLine.text);
         for (let l = startLine.number; l <= endLine.number; l++) {
           rawSourceLines.add(l);
           const line = doc.line(l);
           const classes = ["myedit-codeblock-line"];
           if (l === startLine.number) classes.push("myedit-codeblock-begin");
           if (l === endLine.number) classes.push("myedit-codeblock-end");
-          decorations.push(blockLine(classes.join(" "), line.from, startLine.text));
+          const lineIndent =
+            blockIndent && Math.min(blockIndent, blockIndentColumns(state, line.text));
+          const style = lineIndent ? `--myedit-code-line-indent-columns: ${lineIndent};` : "";
+          decorations.push(blockLine(classes.join(" "), line.from, startLine.text, style));
+
+          if (lineIndent && lineIndent % state.tabSize !== 0) {
+            const tabPrefix = /^[ \t]*\t/.exec(line.text);
+            if (tabPrefix) {
+              decorations.push(
+                DECO_CODE_TAB_INDENT.range(line.from, line.from + tabPrefix[0].length),
+              );
+            }
+          }
 
           if (
             !isActiveBlock &&
