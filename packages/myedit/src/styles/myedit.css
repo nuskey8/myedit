@@ -271,7 +271,7 @@
   text-decoration: line-through;
 }
 
-/* Move the paint without changing CodeMirror's text layout or hit targets. */
+/* Use the opening line's indentation to align block backgrounds. */
 .cm-line {
   --myedit-block-indent: calc(
     var(--myedit-block-indent-columns, 0) * var(--myedit-block-space, 1ch)
@@ -398,6 +398,19 @@
 }
 
 /* Code Blocks */
+.myedit-root .cm-line.myedit-codeblock-line {
+  padding-left: var(--myedit-block-indent);
+  /* The first visual row already includes whitespace from the Markdown source. */
+  text-indent: calc(
+    -1 * var(--myedit-code-line-indent-columns, 0) * var(--myedit-block-space, 1ch)
+  );
+}
+.myedit-codeblock-tab-indent {
+  /* Measure leading tabs from the start of the source line. */
+  display: inline-block;
+  white-space: pre;
+  text-indent: 0;
+}
 .myedit-codeblock-line {
   --myedit-list-guide-border: 14px;
   --myedit-list-guide-font-size: calc(1em / 0.88);

@@ -968,9 +968,37 @@ describe("collectListIndentTargets (hanging indent)", () => {
         indentedLines.push([state.doc.lineAt(from).number, style]);
       }
     });
-    expect(indentedLines).toEqual(
-      [3, 4, 5, 7].map((line) => [line, "--myedit-block-indent-columns: 4;"]),
-    );
+    expect(indentedLines).toEqual([
+      ...[3, 4, 5].map((line) => [
+        line,
+        "--myedit-block-indent-columns: 4;--myedit-code-line-indent-columns: 4;",
+      ]),
+      [7, "--myedit-block-indent-columns: 4;"],
+    ]);
+  });
+
+  test("caps the first-row offset at the indentation present on each fenced code line", () => {
+    const doc = "  ```js\n oneSpace()\nnoSpace()\n\twithTab()\n  ```";
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const styles: string[] = [];
+    const tabPrefixes: string[] = [];
+    state.field(livePreviewField).decorations.between(0, doc.length, (from, to, value) => {
+      if (value.spec.class?.includes("myedit-codeblock-line")) {
+        styles.push(value.spec.attributes?.style);
+      }
+      if (value.spec.class === "myedit-codeblock-tab-indent") {
+        tabPrefixes.push(state.sliceDoc(from, to));
+      }
+    });
+    const block = "--myedit-block-indent-columns: 2;";
+    expect(styles).toEqual([
+      block + "--myedit-code-line-indent-columns: 2;",
+      block + "--myedit-code-line-indent-columns: 1;",
+      block,
+      block + "--myedit-code-line-indent-columns: 2;",
+      block + "--myedit-code-line-indent-columns: 2;",
+    ]);
+    expect(tabPrefixes).toEqual(["\t"]);
   });
 
   test("identifies text start positions for bullet, nested, ordered, task, and quoted lists", () => {
