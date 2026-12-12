@@ -4,7 +4,7 @@ import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { parser as yamlParser } from "@lezer/yaml";
 import { createCodeToggleButton, toggleSourceModeEffect } from "../extensions/source-toggle.ts";
-import { sanitizeHref } from "./table.ts";
+import { resolveLinkUrl, resolveUrlFacet } from "../extensions/url.ts";
 
 export interface FrontmatterBlock {
   from: number;
@@ -1445,7 +1445,7 @@ export class FrontmatterWidget extends WidgetType {
         if (prop.type === "text") {
           const rawUrl = String(prop.value ?? "").trim();
           if (/^https?:\/\/\S+$/i.test(rawUrl)) {
-            const safeUrl = sanitizeHref(rawUrl);
+            const safeUrl = resolveLinkUrl(rawUrl, view.state.facet(resolveUrlFacet));
             if (safeUrl) {
               const linkBtn = document.createElement("a");
               linkBtn.className = "myedit-fm-ext-link";

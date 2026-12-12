@@ -127,8 +127,19 @@ const content = ref("# Hello Vue");
 | `features`       | `MyEditFeatures`                | All `true`                   | Enable/disable syntax, commands, and features          |
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
 | `embeds`         | `EmbedProvider[]`               | `undefined`                  | Custom embed providers                                 |
+| `resolveUrl`     | `UrlResolver`                   | `undefined`                  | Rewrite image and link destinations for display        |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
+
+#### `UrlResolver`
+
+Use the synchronous resolver to map asset paths for images and links without changing the Markdown text. Return `undefined` to use the original URL.
+
+```ts
+createMyEdit(container, {
+  resolveUrl: (url) => (url.startsWith("./assets/") ? resolveAssetUrl(url) : undefined),
+});
+```
 
 #### `IndentOptions`
 

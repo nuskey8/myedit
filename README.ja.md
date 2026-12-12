@@ -127,8 +127,19 @@ const content = ref("# Hello Vue");
 | `features`       | `MyEditFeatures`                | すべて `true`                | 各記法・コマンド・機能の有効 / 無効設定    |
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
 | `embeds`         | `EmbedProvider[]`               | `undefined`                  | 独自形式の埋め込みプロバイダ               |
+| `resolveUrl`     | `UrlResolver`                   | `undefined`                  | 表示時に画像とリンクの URL を変換          |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
+
+#### `UrlResolver`
+
+画像やリンクのパスを表示時に変換する同期コールバックです。Markdown の本文はそのまま保存されます。元の URL を使う場合は `undefined` を返します。
+
+```ts
+createMyEdit(container, {
+  resolveUrl: (url) => (url.startsWith("./assets/") ? resolveAssetUrl(url) : undefined),
+});
+```
 
 #### `IndentOptions`
 

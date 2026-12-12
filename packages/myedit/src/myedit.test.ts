@@ -25,6 +25,7 @@ import {
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
 import { toggleSourceModeEffect } from "./extensions/source-toggle.ts";
+import { resolveUrlFacet, sanitizeHref } from "./extensions/url.ts";
 import {
   builtinEmbeds,
   EmbedWidget,
@@ -38,12 +39,11 @@ import {
   serializeYamlFrontmatter,
 } from "./widgets/frontmatter.ts";
 import { ImageWidget } from "./widgets/image.ts";
-import { deriveTitleFromUrl, parseGitHubRepo } from "./widgets/link-card.ts";
+import { deriveTitleFromUrl, LinkCardWidget, parseGitHubRepo } from "./widgets/link-card.ts";
 import { renderKatexCached } from "./widgets/math.ts";
 import {
   parseMarkdownTable,
   renderInlineMarkdown,
-  sanitizeHref,
   serializeMarkdownTable,
 } from "./widgets/table.ts";
 
@@ -148,6 +148,13 @@ describe("table helpers & XSS sanitization", () => {
     expect(safe).toContain('<code class="myedit-inline-code">x</code>');
   });
 
+  test("resolves table links before escaping the destination attribute", () => {
+    expect(
+      renderInlineMarkdown("[Guide](guide.md)", () => 'asset://local/guide?name="a"&v=1'),
+    ).toContain('href="asset://local/guide?name=&quot;a&quot;&amp;v=1"');
+    expect(renderInlineMarkdown("[Guide](guide.md)", () => "java\tscript:alert(1)")).toBe("Guide");
+  });
+
   test("parseMarkdownTable and serializeMarkdownTable round-trip cleanly", () => {
     const md = "| A | B | C |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |";
     const parsed = parseMarkdownTable(md);
@@ -180,6 +187,40 @@ describe("livePreviewField & featuresConfigFacet", () => {
     markdown({ base: markdownLanguage, extensions: [GFM] }),
     livePreviewField,
   ];
+
+  test("uses resolved image and link destinations while preserving the Markdown source", () => {
+    const doc = [
+      "![](photo.png)",
+      "[Guide](guide.md)",
+      "<https://example.com/inline>",
+      "https://example.com/card",
+    ].join("\n\n");
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        ...baseExtensions,
+        resolveUrlFacet.of((url) => {
+          if (url === "photo.png" || url === "guide.md") return `asset://local/${url}`;
+          if (url.endsWith("/card")) return "/docs/card";
+          return undefined;
+        }),
+      ],
+    });
+
+    const hrefs: string[] = [];
+    let image: ImageWidget | undefined;
+    let card: LinkCardWidget | undefined;
+    state.field(livePreviewField).decorations.between(0, doc.length, (_from, _to, { spec }) => {
+      if (spec.attributes?.["data-href"]) hrefs.push(spec.attributes["data-href"]);
+      if (spec.widget instanceof ImageWidget) image = spec.widget;
+      if (spec.widget instanceof LinkCardWidget) card = spec.widget;
+    });
+    expect(image?.eq(new ImageWidget("asset://local/photo.png", "", 0, 1, true))).toBe(true);
+    expect(hrefs).toContain("asset://local/guide.md");
+    expect(hrefs).toContain("https://example.com/inline");
+    expect(card?.eq(new LinkCardWidget("/docs/card", state.doc.line(7).from, 7))).toBe(true);
+    expect(state.doc.toString()).toBe(doc);
+  });
 
   test("tracks replaced blocks and atomicRanges for math, mermaid, tables, and embeds", () => {
     const doc = ["# Title", "", "$$", "x = 1", "$$", "", "https://viteplus.dev/"].join("\n");

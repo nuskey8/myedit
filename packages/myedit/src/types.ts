@@ -121,6 +121,9 @@ export interface MyEditFeatures {
   search?: boolean;
 }
 
+/** Synchronously rewrites a URL for display. Return undefined to use the original. */
+export type UrlResolver = (url: string) => string | undefined;
+
 export interface MyEditOptions {
   /** Initial Markdown content */
   value?: string;
@@ -138,6 +141,8 @@ export interface MyEditOptions {
   wikilink?: WikiLinkOptions;
   /** Custom embed providers (evaluated before built-in embed providers) */
   embeds?: EmbedProvider[];
+  /** Resolve image and link destinations before rendering. */
+  resolveUrl?: UrlResolver;
   /** Called whenever the document content changes */
   onChange?: (value: string) => void;
   /** Called whenever the cursor position changes */

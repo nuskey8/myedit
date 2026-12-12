@@ -15,6 +15,7 @@ export type {
   MyEditOptions,
   MyEditSelection,
   MyEditTheme,
+  UrlResolver,
   WikiLinkItem,
   WikiLinkOptions,
 } from "./types.ts";

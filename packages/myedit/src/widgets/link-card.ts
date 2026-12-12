@@ -238,19 +238,21 @@ export class LinkCardWidget extends WidgetType {
     const header = document.createElement("div");
     header.className = "myedit-linkcard-header";
 
-    const favicon = document.createElement("img");
-    favicon.className = "myedit-linkcard-favicon";
-    favicon.width = 16;
-    favicon.height = 16;
-    favicon.alt = "";
-    favicon.loading = "lazy";
-    favicon.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=32`;
+    if (hostname) {
+      const favicon = document.createElement("img");
+      favicon.className = "myedit-linkcard-favicon";
+      favicon.width = 16;
+      favicon.height = 16;
+      favicon.alt = "";
+      favicon.loading = "lazy";
+      favicon.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=32`;
+      header.appendChild(favicon);
+    }
 
     const titleEl = document.createElement("span");
     titleEl.className = "myedit-linkcard-title";
     titleEl.textContent = title;
 
-    header.appendChild(favicon);
     header.appendChild(titleEl);
 
     const urlEl = document.createElement("div");

@@ -19,6 +19,7 @@ import {
   type MyEditFeatures,
   type MyEditOptions,
   type MyEditTheme,
+  type UrlResolver,
   type WikiLinkOptions,
 } from "@myedit/core";
 
@@ -77,6 +78,10 @@ export const MyEditEditor = defineComponent({
       type: Array as PropType<EmbedProvider[]>,
       default: undefined,
     },
+    resolveUrl: {
+      type: Function as PropType<UrlResolver>,
+      default: undefined,
+    },
   },
   emits: {
     "update:modelValue": (_value: string) => true,
@@ -98,6 +103,7 @@ export const MyEditEditor = defineComponent({
         features: props.features,
         wikilink: props.wikilink,
         embeds: props.embeds,
+        resolveUrl: props.resolveUrl,
         onChange: (val) => emit("update:modelValue", val),
         onCursorChange: (pos) => emit("cursorChange", pos),
       });
