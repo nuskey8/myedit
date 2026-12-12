@@ -24,16 +24,22 @@ import {
   type WikiLinkOptions,
 } from "@myedit/core";
 
+export interface UseMyEditOptions extends MyEditOptions {
+  /** Initial Markdown used when value is undefined. */
+  defaultValue?: string;
+}
+
 export function useMyEdit(
   containerRef: Ref<HTMLElement | null>,
-  options: MyEditOptions = {},
+  options: UseMyEditOptions = {},
 ): ShallowRef<MyEdit | null> {
   const editorRef = shallowRef<MyEdit | null>(null);
 
   onMounted(() => {
     const el = containerRef.value;
     if (!el) return;
-    editorRef.value = createMyEdit(el, options);
+    const { defaultValue, ...editorOptions } = options;
+    editorRef.value = createMyEdit(el, { ...editorOptions, value: options.value ?? defaultValue });
   });
 
   onBeforeUnmount(() => {
@@ -49,7 +55,11 @@ export const MyEditEditor = defineComponent({
   props: {
     modelValue: {
       type: String,
-      default: "",
+      default: undefined,
+    },
+    defaultValue: {
+      type: String,
+      default: undefined,
     },
     theme: {
       type: String as PropType<MyEditTheme>,
@@ -104,7 +114,7 @@ export const MyEditEditor = defineComponent({
       const el = containerRef.value;
       if (!el) return;
       editorRef.value = createMyEdit(el, {
-        value: props.modelValue,
+        value: props.modelValue ?? props.defaultValue,
         theme: props.theme,
         placeholder: props.placeholder,
         readOnly: props.readOnly,
@@ -127,7 +137,7 @@ export const MyEditEditor = defineComponent({
 
     watch(
       () => props.modelValue,
-      (val) => editorRef.value?.setValue(val),
+      (val) => editorRef.value?.syncValue(val),
     );
     watch(
       () => props.theme,

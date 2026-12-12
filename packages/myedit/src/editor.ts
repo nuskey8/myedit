@@ -37,6 +37,7 @@ import {
 import { myEditBaseTheme, myEditSyntaxHighlighting } from "./extensions/theme.ts";
 import { linkMetadataResolverFacet } from "./widgets/link-card.ts";
 import { resolveUrlFacet } from "./extensions/url.ts";
+import { externalValueUpdate, valueUpdate } from "./extensions/value-sync.ts";
 import type {
   CursorPosition,
   IndentOptions,
@@ -72,6 +73,8 @@ export class MyEdit {
   private readonly indentCompartment = new Compartment();
   private theme: MyEditTheme;
   private mediaQuery: MediaQueryList | null = null;
+  private pendingValue: string | undefined;
+  private valueSyncTimer: number | undefined;
   private readonly onMediaChange = (): void => {
     if (this.theme === "auto") {
       this.applyThemeAttribute();
@@ -93,7 +96,11 @@ export class MyEdit {
     }
 
     const updateListener = EditorView.updateListener.of((update) => {
-      if (update.docChanged && options.onChange) {
+      if (
+        update.docChanged &&
+        options.onChange &&
+        update.transactions.some((tr) => tr.docChanged && !tr.annotation(externalValueUpdate))
+      ) {
         options.onChange(update.state.doc.toString());
       }
       if ((update.selectionSet || update.docChanged) && options.onCursorChange) {
@@ -229,11 +236,49 @@ export class MyEdit {
   }
 
   setValue(value: string): void {
-    const current = this.getValue();
-    if (current === value) return;
-    this.view.dispatch({
-      changes: { from: 0, to: current.length, insert: value },
-    });
+    this.cancelValueSync();
+    const update = valueUpdate(this.view.state, value);
+    if (update) this.view.dispatch(update);
+  }
+
+  /** Apply a controlled value without echoing onChange or adding an undo step. */
+  syncValue(value: string | undefined): void {
+    if (value === undefined) {
+      this.cancelValueSync();
+      return;
+    }
+    if (this.view.compositionStarted || this.valueSyncTimer !== undefined) {
+      if (value === this.getValue()) {
+        this.cancelValueSync();
+        return;
+      }
+      this.pendingValue = value;
+      if (this.valueSyncTimer === undefined) this.scheduleValueSync();
+      return;
+    }
+    this.pendingValue = undefined;
+    const update = valueUpdate(this.view.state, value, true);
+    if (update) this.view.dispatch(update);
+  }
+
+  private scheduleValueSync(waitForFlush = true): void {
+    const win = this.view.dom.ownerDocument.defaultView ?? window;
+    this.valueSyncTimer = win.setTimeout(() => {
+      this.valueSyncTimer = undefined;
+      if (this.view.compositionStarted) this.scheduleValueSync();
+      // CodeMirror can also flush the committed DOM change in an animation frame.
+      else if (waitForFlush) this.scheduleValueSync(false);
+      else this.syncValue(this.pendingValue);
+    }, 32);
+  }
+
+  private cancelValueSync(): void {
+    this.pendingValue = undefined;
+    if (this.valueSyncTimer !== undefined) {
+      const win = this.view.dom.ownerDocument.defaultView ?? window;
+      win.clearTimeout(this.valueSyncTimer);
+      this.valueSyncTimer = undefined;
+    }
   }
 
   setTheme(theme: MyEditTheme): void {
@@ -286,6 +331,7 @@ export class MyEdit {
   }
 
   destroy(): void {
+    this.cancelValueSync();
     if (this.mediaQuery) {
       this.mediaQuery.removeEventListener("change", this.onMediaChange);
     }
