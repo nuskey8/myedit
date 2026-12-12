@@ -117,20 +117,21 @@ const content = ref("# Hello Vue");
 
 #### `MyEditOptions`
 
-| オプション       | 型                              | デフォルト                   | 説明                                       |
-| :--------------- | :------------------------------ | :--------------------------- | :----------------------------------------- |
-| `value`          | `string`                        | `''`                         | Markdown テキスト                          |
-| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | カラーテーマ                               |
-| `placeholder`    | `string`                        | `undefined`                  | 空のときに表示するプレースホルダ           |
-| `readOnly`       | `boolean`                       | `false`                      | 読み取り専用モード                         |
-| `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | インデント種別 (`'space'` \| `'tab'`) と幅 |
-| `features`       | `MyEditFeatures`                | すべて `true`                | 各記法・コマンド・機能の有効 / 無効設定    |
-| `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
-| `embeds`         | `EmbedProvider[]`               | `undefined`                  | 独自形式の埋め込みプロバイダ               |
-| `resolveUrl`     | `UrlResolver`                   | `undefined`                  | 表示時に画像とリンクの URL を変換          |
-| `extensions`     | `Extension`                     | `undefined`                  | 追加の CodeMirror 拡張                     |
-| `onChange`       | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
-| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
+| オプション            | 型                              | デフォルト                   | 説明                                       |
+| :-------------------- | :------------------------------ | :--------------------------- | :----------------------------------------- |
+| `value`               | `string`                        | `''`                         | Markdown テキスト                          |
+| `theme`               | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | カラーテーマ                               |
+| `placeholder`         | `string`                        | `undefined`                  | 空のときに表示するプレースホルダ           |
+| `readOnly`            | `boolean`                       | `false`                      | 読み取り専用モード                         |
+| `indent`              | `IndentOptions`                 | `{ type: 'space', size: 4 }` | インデント種別 (`'space'` \| `'tab'`) と幅 |
+| `features`            | `MyEditFeatures`                | すべて `true`                | 各記法・コマンド・機能の有効 / 無効設定    |
+| `wikilink`            | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
+| `embeds`              | `EmbedProvider[]`               | `undefined`                  | 独自形式の埋め込みプロバイダ               |
+| `resolveUrl`          | `UrlResolver`                   | `undefined`                  | 表示時に画像とリンクの URL を変換          |
+| `resolveLinkMetadata` | `LinkMetadataResolver`          | `undefined`                  | リンクカードのメタデータを取得             |
+| `extensions`          | `Extension`                     | `undefined`                  | 追加の CodeMirror 拡張                     |
+| `onChange`            | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
+| `onCursorChange`      | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
 
 #### CodeMirror 拡張
 
@@ -149,6 +150,18 @@ createMyEdit(container, {
 ```ts
 createMyEdit(container, {
   resolveUrl: (url) => (url.startsWith("./assets/") ? resolveAssetUrl(url) : undefined),
+});
+```
+
+#### `LinkMetadataResolver`
+
+`resolveUrl` 適用後のリンク先を受け取り、タイトルを同期または非同期で返せます。カードはまず URL から生成したタイトルを表示し、タイトルが得られない場合や取得に失敗した場合はその表示を使います。リゾルバを指定すると、GitHub カードのメタデータ取得もホスト側が担当します。
+
+```ts
+createMyEdit(container, {
+  resolveLinkMetadata: async (url) => ({
+    title: await fetchPageTitle(url),
+  }),
 });
 ```
 

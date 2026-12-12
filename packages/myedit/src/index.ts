@@ -11,6 +11,8 @@ export type {
   IframeEmbedResult,
   IndentOptions,
   IndentType,
+  LinkMetadata,
+  LinkMetadataResolver,
   MyEditFeatures,
   MyEditOptions,
   MyEditSelection,

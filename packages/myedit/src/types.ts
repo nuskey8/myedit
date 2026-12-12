@@ -126,6 +126,14 @@ export interface MyEditFeatures {
 /** Synchronously rewrites a URL for display. Return undefined to use the original. */
 export type UrlResolver = (url: string) => string | undefined;
 
+export interface LinkMetadata {
+  title?: string;
+}
+
+export type LinkMetadataResolver = (
+  url: string,
+) => LinkMetadata | null | undefined | Promise<LinkMetadata | null | undefined>;
+
 export interface MyEditOptions {
   /** Initial Markdown content */
   value?: string;
@@ -145,6 +153,8 @@ export interface MyEditOptions {
   embeds?: EmbedProvider[];
   /** Resolve image and link destinations before rendering. */
   resolveUrl?: UrlResolver;
+  /** Retrieve link card metadata from the resolved destination URL. */
+  resolveLinkMetadata?: LinkMetadataResolver;
   /** CodeMirror extensions to install when creating the editor. */
   extensions?: Extension;
   /** Called whenever the document content changes */

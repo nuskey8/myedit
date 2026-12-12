@@ -117,20 +117,21 @@ const content = ref("# Hello Vue");
 
 #### `MyEditOptions`
 
-| Option           | Type                            | Default                      | Description                                            |
-| :--------------- | :------------------------------ | :--------------------------- | :----------------------------------------------------- |
-| `value`          | `string`                        | `''`                         | Markdown text                                          |
-| `theme`          | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | Color theme                                            |
-| `placeholder`    | `string`                        | `undefined`                  | Placeholder shown when empty                           |
-| `readOnly`       | `boolean`                       | `false`                      | Read-only mode                                         |
-| `indent`         | `IndentOptions`                 | `{ type: 'space', size: 4 }` | Indentation character (`'space'` \| `'tab'`) and width |
-| `features`       | `MyEditFeatures`                | All `true`                   | Enable/disable syntax, commands, and features          |
-| `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
-| `embeds`         | `EmbedProvider[]`               | `undefined`                  | Custom embed providers                                 |
-| `resolveUrl`     | `UrlResolver`                   | `undefined`                  | Rewrite image and link destinations for display        |
-| `extensions`     | `Extension`                     | `undefined`                  | Extra CodeMirror extensions                            |
-| `onChange`       | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
-| `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
+| Option                | Type                            | Default                      | Description                                            |
+| :-------------------- | :------------------------------ | :--------------------------- | :----------------------------------------------------- |
+| `value`               | `string`                        | `''`                         | Markdown text                                          |
+| `theme`               | `'light' \| 'dark' \| 'auto'`   | `'auto'`                     | Color theme                                            |
+| `placeholder`         | `string`                        | `undefined`                  | Placeholder shown when empty                           |
+| `readOnly`            | `boolean`                       | `false`                      | Read-only mode                                         |
+| `indent`              | `IndentOptions`                 | `{ type: 'space', size: 4 }` | Indentation character (`'space'` \| `'tab'`) and width |
+| `features`            | `MyEditFeatures`                | All `true`                   | Enable/disable syntax, commands, and features          |
+| `wikilink`            | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
+| `embeds`              | `EmbedProvider[]`               | `undefined`                  | Custom embed providers                                 |
+| `resolveUrl`          | `UrlResolver`                   | `undefined`                  | Rewrite image and link destinations for display        |
+| `resolveLinkMetadata` | `LinkMetadataResolver`          | `undefined`                  | Fetch link card metadata                               |
+| `extensions`          | `Extension`                     | `undefined`                  | Extra CodeMirror extensions                            |
+| `onChange`            | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
+| `onCursorChange`      | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
 
 #### CodeMirror extensions
 
@@ -149,6 +150,18 @@ Use the synchronous resolver to map asset paths for images and links without cha
 ```ts
 createMyEdit(container, {
   resolveUrl: (url) => (url.startsWith("./assets/") ? resolveAssetUrl(url) : undefined),
+});
+```
+
+#### `LinkMetadataResolver`
+
+The resolver receives the card destination after `resolveUrl`. It may return a title immediately or asynchronously. Cards start with a title derived from the URL and keep it if the resolver returns no title or fails. Providing a resolver also replaces the built-in GitHub metadata lookup.
+
+```ts
+createMyEdit(container, {
+  resolveLinkMetadata: async (url) => ({
+    title: await fetchPageTitle(url),
+  }),
 });
 ```
 
