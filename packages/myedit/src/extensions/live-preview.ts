@@ -404,7 +404,6 @@ function buildLivePreview(
   const replacedBlocks: RangeSpan[] = [];
   const inlineTokens: RangeSpan[] = [];
   const inlineSkipRanges: RangeSpan[] = [];
-  const fencedCodeRanges: RangeSpan[] = [];
   const rawSourceLines = new Set<number>();
   const sourceModeBlocks = new Map<number, number>();
   const doc = state.doc;
@@ -464,66 +463,69 @@ function buildLivePreview(
     }
   }
 
-  // 1. Fast line-by-line scan for Block Math ($$ ... $$) without doc.toString()
-  let mathStartLine = -1;
+  // 1. Find block math before decorating Markdown nodes inside it.
   if (features.math) {
-    // Pre-collect FencedCode ranges so Block Math ($$ ... $$) does not match inside code blocks
-    tree.iterate({
-      enter(node) {
-        if (node.name === "FencedCode" || node.name === "CodeBlock") {
-          fencedCodeRanges.push({ from: node.from, to: node.to });
-          return false;
-        }
-      },
-    });
-
+    let fencedCodeRanges: RangeSpan[] | undefined;
     let fencedCursor = 0;
-    const mathScanStartLine = frontmatter ? frontmatter.endLine + 1 : 1;
-    for (let l = mathScanStartLine; l <= doc.lines; l++) {
-      const line = doc.line(l);
-      if (line.to - line.from < 2) continue;
-      if (fencedCodeRanges.length > 0) {
-        fencedCursor = advanceCursor(fencedCodeRanges, line.from, fencedCursor);
-        if (
-          fencedCursor < fencedCodeRanges.length &&
-          line.from >= fencedCodeRanges[fencedCursor].from
-        ) {
-          continue;
-        }
+    let mathStartLine = -1;
+    let nextLineFrom = 0;
+    const lines = doc.iterLines();
+    for (let l = 1; !lines.next().done; l++) {
+      const text = lines.value;
+      const lineFrom = nextLineFrom;
+      const lineTo = lineFrom + text.length;
+      nextLineFrom = lineTo + 1;
+      if (l <= (frontmatter?.endLine ?? 0) || !text.includes("$$") || text.trim() !== "$$") {
+        continue;
       }
-      if (!line.text.includes("$$")) continue;
-      const trimmed = line.text.trim();
-      if (trimmed === "$$") {
-        if (mathStartLine === -1) {
-          mathStartLine = l;
-        } else {
-          const startLineObj = doc.line(mathStartLine);
-          const from = startLineObj.from;
-          const to = line.to;
-          const inSourceMode = sourceModeLines.has(mathStartLine) && isActive(from, to);
-          if (!inSourceMode) {
-            const innerFrom = Math.min(startLineObj.to + 1, line.from);
-            const innerTo = Math.max(innerFrom, line.from - 1);
-            const tex = l > mathStartLine + 1 ? doc.sliceString(innerFrom, innerTo) : "";
-            replacedBlocks.push({ from, to });
-            decorations.push(
-              Decoration.replace({
-                widget: new MathWidget(tex, true, from, mathStartLine),
-                block: true,
-              }).range(from, to),
-            );
-          } else {
-            sourceModeBlocks.set(mathStartLine, l);
-            for (let ml = mathStartLine; ml <= l; ml++) {
-              rawSourceLines.add(ml);
-              const mLine = doc.line(ml);
-              decorations.push(blockLine("myedit-math-source-line", mLine.from, startLineObj.text));
-              addRegexHighlights(decorations, mLine.from, mLine.text, "tex");
+      if (!fencedCodeRanges) {
+        // Only walk the tree to exclude code blocks when there is a potential math delimiter.
+        const ranges: RangeSpan[] = [];
+        tree.iterate({
+          enter(node) {
+            if (node.name === "FencedCode" || node.name === "CodeBlock") {
+              ranges.push({ from: node.from, to: node.to });
+              return false;
             }
-          }
-          mathStartLine = -1;
+          },
+        });
+        fencedCodeRanges = ranges;
+      }
+      fencedCursor = advanceCursor(fencedCodeRanges, lineFrom, fencedCursor);
+      if (
+        fencedCursor < fencedCodeRanges.length &&
+        lineFrom >= fencedCodeRanges[fencedCursor].from
+      ) {
+        continue;
+      }
+      if (mathStartLine === -1) {
+        mathStartLine = l;
+        continue;
+      }
+
+      const startLineObj = doc.line(mathStartLine);
+      const from = startLineObj.from;
+      const to = lineTo;
+      const inSourceMode = sourceModeLines.has(mathStartLine) && isActive(from, to);
+      if (!inSourceMode) {
+        const tex = l > mathStartLine + 1 ? doc.sliceString(startLineObj.to + 1, lineFrom - 1) : "";
+        replacedBlocks.push({ from, to });
+        decorations.push(
+          Decoration.replace({
+            widget: new MathWidget(tex, true, from, mathStartLine),
+            block: true,
+          }).range(from, to),
+        );
+      } else {
+        sourceModeBlocks.set(mathStartLine, l);
+        for (let ml = mathStartLine; ml <= l; ml++) {
+          rawSourceLines.add(ml);
+          const mLine = doc.line(ml);
+          decorations.push(blockLine("myedit-math-source-line", mLine.from, startLineObj.text));
+          addRegexHighlights(decorations, mLine.from, mLine.text, "tex");
         }
       }
+      mathStartLine = -1;
     }
   }
 
@@ -536,7 +538,8 @@ function buildLivePreview(
     enter(node) {
       const { from, to, name } = node;
       if (name === "BulletList" || name === "OrderedList") {
-        const parentMarker = node.node.parent?.getChild("ListMark");
+        const parent = node.node.parent;
+        const parentMarker = parent?.name === "ListItem" ? parent.getChild("ListMark") : null;
         if (parentMarker) {
           const parentLine = doc.lineAt(parentMarker.from);
           const column = countColumn(
@@ -946,73 +949,44 @@ function buildLivePreview(
   // 3. Single-pass scan for Standalone URLs (Embed / Link Card) and Inline Syntax
   let replacedCursor = 0;
   let skipCursor = 0;
-  for (let l = 1; l <= doc.lines; l++) {
-    if (rawSourceLines.has(l)) continue;
-    const line = doc.line(l);
-    if (line.from === line.to) continue;
+  let nextLineFrom = 0;
+  const lines = doc.iterLines();
+  for (let l = 1; !lines.next().done; l++) {
+    const text = lines.value;
+    const lineFrom = nextLineFrom;
+    const lineTo = lineFrom + text.length;
+    nextLineFrom = lineTo + 1;
+    if (!text || rawSourceLines.has(l)) continue;
 
     if (existingReplacedCount > 0) {
       while (
         replacedCursor < existingReplacedCount &&
-        replacedBlocks[replacedCursor].to < line.from
+        replacedBlocks[replacedCursor].to < lineFrom
       ) {
         replacedCursor++;
       }
       if (
         replacedCursor < existingReplacedCount &&
-        line.from >= replacedBlocks[replacedCursor].from
+        lineFrom >= replacedBlocks[replacedCursor].from
       ) {
         continue;
       }
     }
 
-    const text = line.text;
-
-    if (embedsConfig && (embedsConfig.hasCustom || text.includes("http"))) {
-      const trimmed = text.trim();
-      if (trimmed.length > 0) {
-        const embedMatch = matchEmbed(trimmed, embedsConfig.providers);
-        if (embedMatch) {
-          const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
-          if (!inSourceMode) {
-            replacedBlocks.push({ from: line.from, to: line.to });
-            decorations.push(
-              Decoration.replace({
-                widget: new EmbedWidget(trimmed, embedMatch, line.from, l),
-                block: true,
-              }).range(line.from, line.to),
-            );
-            continue;
-          }
-          rawSourceLines.add(l);
-          const targetEmbedH = sourceModeLines.get(l) ?? 0;
-          decorations.push(
-            blockLine(
-              "myedit-embed-source-line",
-              line.from,
-              line.text,
-              targetEmbedH > 0 ? `min-height: ${targetEmbedH}px` : "",
-            ),
-          );
-          continue;
-        }
-      }
-    }
-
-    if (features.linkCards && text.includes("http")) {
-      const trimmed = text.trim();
-      if (
-        (trimmed.startsWith("https://") || trimmed.startsWith("http://")) &&
-        !/\s/.test(trimmed)
-      ) {
+    const hasHttp = (embedsConfig || features.linkCards) && text.includes("http");
+    const trimmed = embedsConfig?.hasCustom || hasHttp ? text.trim() : "";
+    const standaloneHttp = hasHttp && /^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed);
+    if (embedsConfig && trimmed && (embedsConfig.hasCustom || standaloneHttp)) {
+      const embedMatch = matchEmbed(trimmed, embedsConfig.providers);
+      if (embedMatch) {
         const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
         if (!inSourceMode) {
-          replacedBlocks.push({ from: line.from, to: line.to });
+          replacedBlocks.push({ from: lineFrom, to: lineTo });
           decorations.push(
             Decoration.replace({
-              widget: new LinkCardWidget(trimmed, line.from, l),
+              widget: new EmbedWidget(trimmed, embedMatch, lineFrom, l),
               block: true,
-            }).range(line.from, line.to),
+            }).range(lineFrom, lineTo),
           );
           continue;
         }
@@ -1021,13 +995,42 @@ function buildLivePreview(
         decorations.push(
           blockLine(
             "myedit-embed-source-line",
-            line.from,
-            line.text,
+            lineFrom,
+            text,
             targetEmbedH > 0 ? `min-height: ${targetEmbedH}px` : "",
           ),
         );
         continue;
       }
+    }
+
+    if (
+      features.linkCards &&
+      standaloneHttp &&
+      (trimmed.startsWith("https://") || trimmed.startsWith("http://"))
+    ) {
+      const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
+      if (!inSourceMode) {
+        replacedBlocks.push({ from: lineFrom, to: lineTo });
+        decorations.push(
+          Decoration.replace({
+            widget: new LinkCardWidget(trimmed, lineFrom, l),
+            block: true,
+          }).range(lineFrom, lineTo),
+        );
+        continue;
+      }
+      rawSourceLines.add(l);
+      const targetEmbedH = sourceModeLines.get(l) ?? 0;
+      decorations.push(
+        blockLine(
+          "myedit-embed-source-line",
+          lineFrom,
+          text,
+          targetEmbedH > 0 ? `min-height: ${targetEmbedH}px` : "",
+        ),
+      );
+      continue;
     }
 
     const hasDollar = features.math && text.includes("$");
@@ -1041,14 +1044,14 @@ function buildLivePreview(
     }
 
     if (inlineSkipRanges.length > 0) {
-      skipCursor = advanceCursor(inlineSkipRanges, line.from, skipCursor);
+      skipCursor = advanceCursor(inlineSkipRanges, lineFrom, skipCursor);
     }
 
     if (hasWikilink && wikilinkConfig) {
       WIKILINK_RE.lastIndex = 0;
       let wm: RegExpExecArray | null;
       while ((wm = WIKILINK_RE.exec(text)) !== null) {
-        const wFrom = line.from + wm.index;
+        const wFrom = lineFrom + wm.index;
         const wTo = wFrom + wm[0].length;
         if (overlapsSorted(wFrom, wTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, wTo - 2, wTo)) continue;
@@ -1083,7 +1086,7 @@ function buildLivePreview(
       HIGHLIGHT_RE.lastIndex = 0;
       let hm: RegExpExecArray | null;
       while ((hm = HIGHLIGHT_RE.exec(text)) !== null) {
-        const hFrom = line.from + hm.index;
+        const hFrom = lineFrom + hm.index;
         const hTo = hFrom + hm[0].length;
         if (overlapsSorted(hFrom, hTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, hTo - 2, hTo)) continue;
@@ -1103,7 +1106,7 @@ function buildLivePreview(
       SUP_RE.lastIndex = 0;
       let sm: RegExpExecArray | null;
       while ((sm = SUP_RE.exec(text)) !== null) {
-        const sFrom = line.from + sm.index;
+        const sFrom = lineFrom + sm.index;
         const sTo = sFrom + sm[0].length;
         if (overlapsSorted(sFrom, sTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, sTo - 1, sTo)) continue;
@@ -1123,7 +1126,7 @@ function buildLivePreview(
       SUB_RE.lastIndex = 0;
       let bm: RegExpExecArray | null;
       while ((bm = SUB_RE.exec(text)) !== null) {
-        const bFrom = line.from + bm.index;
+        const bFrom = lineFrom + bm.index;
         const bTo = bFrom + bm[0].length;
         if (overlapsSorted(bFrom, bTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, bTo - 1, bTo)) continue;
@@ -1141,12 +1144,12 @@ function buildLivePreview(
 
     if (hasFootnote) {
       if (FOOTNOTE_DEF_RE.test(text)) {
-        decorations.push(DECO_FOOTNOTE_DEF_LINE.range(line.from));
+        decorations.push(DECO_FOOTNOTE_DEF_LINE.range(lineFrom));
       }
       FOOTNOTE_REF_RE.lastIndex = 0;
       let fm: RegExpExecArray | null;
       while ((fm = FOOTNOTE_REF_RE.exec(text)) !== null) {
-        const fFrom = line.from + fm.index;
+        const fFrom = lineFrom + fm.index;
         const fTo = fFrom + fm[0].length;
         if (overlapsSorted(fFrom, fTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, fTo - 1, fTo)) continue;
@@ -1158,7 +1161,7 @@ function buildLivePreview(
       INLINE_MATH_RE.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = INLINE_MATH_RE.exec(text)) !== null) {
-        const mFrom = line.from + m.index;
+        const mFrom = lineFrom + m.index;
         const mTo = mFrom + m[0].length;
         if (overlapsSorted(mFrom, mTo, inlineSkipRanges, skipCursor)) continue;
         if (isClosingInComposition(activeCompositionRange, mTo - 1, mTo)) continue;
@@ -1828,6 +1831,17 @@ export const listIndentPlugin = ViewPlugin.fromClass(
         !update.selectionSet
       ) {
         this.rebuildDecorations();
+        return;
+      }
+
+      if (
+        !update.docChanged &&
+        !update.viewportChanged &&
+        !update.geometryChanged &&
+        syntaxTree(update.startState) === syntaxTree(update.state) &&
+        update.startState.field(livePreviewField, false) ===
+          update.state.field(livePreviewField, false)
+      ) {
         return;
       }
 
