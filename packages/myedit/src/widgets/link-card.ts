@@ -1,9 +1,18 @@
+import { Facet } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import OCTICON_FORK_SVG from "../assets/icons/octicons/repo-forked.svg";
 import OCTICON_REPO_SVG from "../assets/icons/octicons/repo.svg";
 import OCTICON_STAR_SVG from "../assets/icons/octicons/star.svg";
 import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton, shouldIgnoreWidgetEvent } from "../extensions/source-toggle.ts";
+import type { LinkMetadataResolver } from "../types.ts";
+
+export const linkMetadataResolverFacet = Facet.define<
+  LinkMetadataResolver,
+  LinkMetadataResolver | undefined
+>({ combine: (values) => values[values.length - 1] });
+
+const destroyedLinkCards = new WeakSet<HTMLElement>();
 
 interface GitHubRepoData {
   fullName: string;
@@ -160,6 +169,7 @@ export class LinkCardWidget extends WidgetType {
     wrapper.className = "myedit-linkcard-block myedit-hover-block";
     indentBlockWidget(wrapper, view.state, this.pos);
     wrapper.setAttribute("data-myedit-widget", "linkcard");
+    const resolveMetadata = view.state.facet(linkMetadataResolverFacet);
 
     const gh = parseGitHubRepo(this.url);
     if (gh) {
@@ -190,6 +200,11 @@ export class LinkCardWidget extends WidgetType {
       card.appendChild(footer);
       wrapper.appendChild(card);
       wrapper.appendChild(createCodeToggleButton(view, this.lineNumber, this.pos));
+
+      if (resolveMetadata) {
+        void this.resolveTitle(view, wrapper, nameEl, resolveMetadata);
+        return wrapper;
+      }
 
       void fetchGitHubRepo(gh.owner, gh.repo).then((data) => {
         if (!data || !wrapper.isConnected) return;
@@ -264,7 +279,30 @@ export class LinkCardWidget extends WidgetType {
     wrapper.appendChild(anchor);
     wrapper.appendChild(createCodeToggleButton(view, this.lineNumber, this.pos));
 
+    if (resolveMetadata) void this.resolveTitle(view, wrapper, titleEl, resolveMetadata);
     return wrapper;
+  }
+
+  private async resolveTitle(
+    view: EditorView,
+    wrapper: HTMLElement,
+    titleElement: HTMLElement,
+    resolveMetadata: LinkMetadataResolver,
+  ): Promise<void> {
+    let title: string | undefined;
+    try {
+      title = (await resolveMetadata(this.url))?.title?.trim();
+    } catch {
+      return;
+    }
+    if (title && !destroyedLinkCards.has(wrapper)) {
+      titleElement.textContent = title;
+      view.requestMeasure();
+    }
+  }
+
+  override destroy(dom: HTMLElement): void {
+    destroyedLinkCards.add(dom);
   }
 
   override ignoreEvent(event: Event): boolean {

@@ -15,6 +15,7 @@ import {
   type CursorPosition,
   type EmbedProvider,
   type IndentOptions,
+  type LinkMetadataResolver,
   type MyEdit,
   type MyEditFeatures,
   type MyEditOptions,
@@ -82,6 +83,10 @@ export const MyEditEditor = defineComponent({
       type: Function as PropType<UrlResolver>,
       default: undefined,
     },
+    resolveLinkMetadata: {
+      type: Function as PropType<LinkMetadataResolver>,
+      default: undefined,
+    },
     extensions: {
       type: [Array, Object] as PropType<MyEditOptions["extensions"]>,
       default: undefined,
@@ -108,6 +113,7 @@ export const MyEditEditor = defineComponent({
         wikilink: props.wikilink,
         embeds: props.embeds,
         resolveUrl: props.resolveUrl,
+        resolveLinkMetadata: props.resolveLinkMetadata,
         extensions: props.extensions,
         onChange: (val) => emit("update:modelValue", val),
         onCursorChange: (pos) => emit("cursorChange", pos),

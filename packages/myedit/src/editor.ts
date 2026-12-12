@@ -35,6 +35,7 @@ import {
   smartEditHandlers,
 } from "./extensions/commands.ts";
 import { myEditBaseTheme, myEditSyntaxHighlighting } from "./extensions/theme.ts";
+import { linkMetadataResolverFacet } from "./widgets/link-card.ts";
 import { resolveUrlFacet } from "./extensions/url.ts";
 import type {
   CursorPosition,
@@ -183,6 +184,7 @@ export class MyEdit {
       wikilinkConfigFacet.of(wikilinkOptions),
       embedsConfigFacet.of(options.embeds ?? []),
       options.resolveUrl ? resolveUrlFacet.of(options.resolveUrl) : [],
+      options.resolveLinkMetadata ? linkMetadataResolverFacet.of(options.resolveLinkMetadata) : [],
       completionExtension,
       enableWikilink ? wikilinkClickHandler : [],
       enableShortcuts ? markdownCommandsKeymap : [],

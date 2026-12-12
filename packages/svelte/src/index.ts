@@ -25,6 +25,7 @@ export function myedit(
     wikilink: initialOptions.wikilink,
     embeds: initialOptions.embeds,
     resolveUrl: initialOptions.resolveUrl,
+    resolveLinkMetadata: initialOptions.resolveLinkMetadata,
     extensions: initialOptions.extensions,
     onChange: (val) => currentOptions.onChange?.(val),
     onCursorChange: (pos) => currentOptions.onCursorChange?.(pos),
