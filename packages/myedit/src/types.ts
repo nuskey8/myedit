@@ -1,3 +1,5 @@
+import type { Extension } from "@codemirror/state";
+
 export type MyEditTheme = "light" | "dark" | "auto";
 
 export type IndentType = "space" | "tab";
@@ -143,6 +145,8 @@ export interface MyEditOptions {
   embeds?: EmbedProvider[];
   /** Resolve image and link destinations before rendering. */
   resolveUrl?: UrlResolver;
+  /** CodeMirror extensions to install when creating the editor. */
+  extensions?: Extension;
   /** Called whenever the document content changes */
   onChange?: (value: string) => void;
   /** Called whenever the cursor position changes */
