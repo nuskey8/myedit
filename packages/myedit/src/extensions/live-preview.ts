@@ -28,7 +28,12 @@ import octagonAlertSvg from "../assets/icons/lucide/octagon-alert.svg";
 import triangleAlertSvg from "../assets/icons/lucide/triangle-alert.svg";
 import type { AlertType, EmbedProvider, MyEditFeatures, WikiLinkOptions } from "../types.ts";
 import { CheckboxWidget } from "../widgets/checkbox.ts";
-import { EmbedWidget, matchEmbed, resolveEmbedProviders } from "../widgets/embed.ts";
+import {
+  type EmbedMatch,
+  EmbedWidget,
+  matchEmbed,
+  resolveEmbedProviders,
+} from "../widgets/embed.ts";
 import {
   addYamlSourceHighlights,
   detectYamlFrontmatter,
@@ -418,6 +423,8 @@ function buildLivePreview(
     }).range(lineFrom);
   };
   const features = state.facet(featuresConfigFacet);
+  const embedsConfig = features.embeds ? state.facet(embedsConfigFacet) : null;
+  const imageEmbedMatches = embedsConfig?.hasCustom ? new Map<number, EmbedMatch | null>() : null;
   const tree = syntaxTree(state);
 
   // 0. YAML Frontmatter (must start at line 1 with `---` and close with `---`)
@@ -909,6 +916,11 @@ function buildLivePreview(
         if (isClosingInComposition(activeCompositionRange, from, to)) return false;
         const line = doc.lineAt(from);
         const raw = doc.sliceString(from, to);
+        if (imageEmbedMatches && embedsConfig && line.text.trim() === raw) {
+          const match = matchEmbed(raw, embedsConfig.providers);
+          imageEmbedMatches.set(line.number, match);
+          if (match) return false;
+        }
         const imgMatch = /^!\[([^\]]*)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
         if (imgMatch) {
           const inSourceMode = sourceModeLines.has(line.number) && activeLines.has(line.number);
@@ -943,7 +955,6 @@ function buildLivePreview(
     replacedBlocks.sort((a, b) => a.from - b.from);
   }
   const existingReplacedCount = replacedBlocks.length;
-  const embedsConfig = features.embeds ? state.facet(embedsConfigFacet) : null;
   const wikilinkConfig = features.wikilink ? state.facet(wikilinkConfigFacet) : null;
 
   // 3. Single-pass scan for Standalone URLs (Embed / Link Card) and Inline Syntax
@@ -977,7 +988,9 @@ function buildLivePreview(
     const trimmed = embedsConfig?.hasCustom || hasHttp ? text.trim() : "";
     const standaloneHttp = hasHttp && /^https?:\/\//i.test(trimmed) && !/\s/.test(trimmed);
     if (embedsConfig && trimmed && (embedsConfig.hasCustom || standaloneHttp)) {
-      const embedMatch = matchEmbed(trimmed, embedsConfig.providers);
+      const imageMatch = imageEmbedMatches?.get(l);
+      const embedMatch =
+        imageMatch === undefined ? matchEmbed(trimmed, embedsConfig.providers) : imageMatch;
       if (embedMatch) {
         const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
         if (!inSourceMode) {
