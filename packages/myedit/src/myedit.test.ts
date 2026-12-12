@@ -1350,6 +1350,51 @@ describe("custom embeds (embedsConfigFacet & EmbedWidget)", () => {
     });
   });
 
+  test("gives custom embeds priority over standalone images and preserves image fallback", () => {
+    const media = ["![](data.csv)", "![](document.pdf)", "![](music.mp3)", "![](movie.mp4)"];
+    const photo = "![](photo.png)";
+    const doc = [...media, `  ${photo}`, "See ![](document.pdf) here."].join("\n\n");
+    const candidates: string[] = [];
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: [GFM] }),
+        embedsConfigFacet.of([
+          {
+            match(line) {
+              candidates.push(line);
+              return media.includes(line) ? { render: () => {}, defaultHeight: 160 } : null;
+            },
+          },
+        ]),
+        livePreviewField,
+      ],
+    });
+
+    const widgets: unknown[] = [];
+    state.field(livePreviewField).decorations.between(0, doc.length, (_from, _to, { spec }) => {
+      if (spec.widget) widgets.push(spec.widget);
+    });
+    expect(widgets).toEqual([
+      ...media.map(() => expect.any(EmbedWidget)),
+      expect.any(ImageWidget),
+      expect.any(ImageWidget),
+    ]);
+    expect(candidates).toEqual([...media, photo, "See ![](document.pdf) here."]);
+
+    const source = state.update({
+      effects: toggleSourceModeEffect.of({ line: 1, pos: 0, height: 160 }),
+    }).state;
+    const classes: string[] = [];
+    source
+      .field(livePreviewField)
+      .decorations.between(0, media[0].length, (_from, _to, { spec }) => {
+        if (spec.class) classes.push(spec.class);
+        expect(spec.widget).toBeUndefined();
+      });
+    expect(classes).toContain("myedit-embed-source-line");
+  });
+
   test("custom embed providers take precedence over built-in embeds and respect features.embeds = false", () => {
     const doc = "https://www.youtube.com/watch?v=dQw4w9WgXcQ\n\nParagraph";
     const overrideProvider = [
