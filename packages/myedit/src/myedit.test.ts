@@ -197,6 +197,16 @@ describe("livePreviewField & featuresConfigFacet", () => {
     expect(lp.replacedBlocks.length).toBe(0);
   });
 
+  test("keeps block offsets after blank lines and UTF-16 text", () => {
+    const math = "  $$\nx = 1\n  $$";
+    const embed = "  https://youtu.be/dQw4w9WgXcQ";
+    const prefix = "📚\n\n```markdown\n$$\n```\n" + "\n".repeat(40);
+    const doc = `${prefix}${math}\n\n${embed}\n`;
+    const state = EditorState.create({ doc, extensions: baseExtensions });
+    const blocks = state.field(livePreviewField).replacedBlocks;
+    expect(blocks.map(({ from, to }) => doc.slice(from, to))).toEqual([math, embed]);
+  });
+
   test("skips inline regexes inside inline code, URLs, and currency text", () => {
     const doc = [
       "first line",

@@ -43,6 +43,7 @@ const extensions = [markdown({ base: markdownLanguage, extensions: [GFM] }), liv
 const mediumState = EditorState.create({ doc: mediumDoc, extensions });
 const largeState = EditorState.create({ doc: largeDoc, extensions });
 const line10From = mediumState.doc.line(10).from;
+const proseFrom = mediumState.doc.line(3).from;
 
 // Prime KaTeX cache
 renderKatexCached("e^{i\\pi} + 1 = 0", false);
@@ -60,13 +61,13 @@ bench
     EditorState.create({ doc: largeDoc, extensions });
   })
   .add("same-line cursor move (O(1) fast path, large doc)", () => {
-    largeState.update({ selection: { anchor: 5 } });
+    largeState.update({ selection: { anchor: 5 } }).state.field(livePreviewField);
   })
   .add("cross-line cursor move (medium doc)", () => {
-    mediumState.update({ selection: { anchor: line10From } });
+    mediumState.update({ selection: { anchor: line10From } }).state.field(livePreviewField);
   })
   .add("single char insert (medium doc)", () => {
-    mediumState.update({ changes: { from: 15, insert: "a" } });
+    mediumState.update({ changes: { from: proseFrom, insert: "a" } }).state.field(livePreviewField);
   })
   .add("KaTeX cached render hit", () => {
     renderKatexCached("e^{i\\pi} + 1 = 0", false);
