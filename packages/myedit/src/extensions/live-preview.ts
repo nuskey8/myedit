@@ -240,6 +240,7 @@ export interface RangeSpan {
 const ATOMIC_MARKER = new (class extends RangeValue {})();
 
 export const compositionStateEffect = StateEffect.define<boolean>();
+export const refreshWikiLinksEffect = StateEffect.define<void>();
 
 interface LivePreviewState {
   decorations: DecorationSet;
@@ -254,6 +255,40 @@ interface LivePreviewState {
   hasFocus: boolean;
   composing: boolean;
   composingRange: RangeSpan | null;
+}
+
+function wikiLinkClass(exists: boolean): string {
+  return exists ? "myedit-wikilink" : "myedit-wikilink myedit-wikilink-broken";
+}
+
+function refreshWikiLinkDecorations(
+  state: EditorState,
+  preview: LivePreviewState,
+): LivePreviewState {
+  const config = state.facet(wikilinkConfigFacet);
+  if (!config.resolve || !state.facet(featuresConfigFacet).wikilink) return preview;
+
+  const changedStarts = new Set<number>();
+  const add: Range<Decoration>[] = [];
+  preview.decorations.between(0, state.doc.length, (from, to, decoration) => {
+    const target = decoration.spec.attributes?.["data-wikilink"];
+    if (target === undefined) return;
+    const className = wikiLinkClass(config.resolve?.(target) ?? true);
+    if (decoration.spec.class === className) return;
+    changedStarts.add(from);
+    add.push(Decoration.mark({ ...decoration.spec, class: className }).range(from, to));
+  });
+  if (add.length === 0) return preview;
+
+  return {
+    ...preview,
+    decorations: preview.decorations.update({
+      filter: (from, _to, decoration) =>
+        !changedStarts.has(from) || decoration.spec.attributes?.["data-wikilink"] === undefined,
+      add,
+      sort: true,
+    }),
+  };
 }
 
 function addInlineKeysForRange(
@@ -1078,7 +1113,7 @@ function buildLivePreview(
         const alias = wm[2];
         const exists = wikilinkConfig.resolve ? wikilinkConfig.resolve(target) : true;
         const linkDeco = Decoration.mark({
-          class: exists ? "myedit-wikilink" : "myedit-wikilink myedit-wikilink-broken",
+          class: wikiLinkClass(exists),
           attributes: { "data-wikilink": target },
         });
         if (!isActive(wFrom, wTo)) {
@@ -1354,6 +1389,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
     }
 
     let compositionChanged = false;
+    let refreshWikiLinks = false;
     for (const effect of tr.effects) {
       if (effect.is(editorFocusedEffect)) {
         nextHasFocus = effect.value;
@@ -1374,6 +1410,8 @@ export const livePreviewField = StateField.define<LivePreviewState>({
           nextComposingRange = null;
           compositionChanged = true;
         }
+      } else if (effect.is(refreshWikiLinksEffect)) {
+        refreshWikiLinks = true;
       }
     }
 
@@ -1443,7 +1481,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
           nextComposing ? nextComposingRange : null,
         );
         if (nextInlineKey === prev.activeInlineKey) {
-          return prev;
+          return refreshWikiLinks ? refreshWikiLinkDecorations(tr.state, prev) : prev;
         }
       }
       if (nextSourceMode.size > 0) {
@@ -1471,7 +1509,7 @@ export const livePreviewField = StateField.define<LivePreviewState>({
         nextComposingRange,
       );
     }
-    return prev;
+    return refreshWikiLinks ? refreshWikiLinkDecorations(tr.state, prev) : prev;
   },
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.decorations),

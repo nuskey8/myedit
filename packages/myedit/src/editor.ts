@@ -23,6 +23,7 @@ import {
   linkClickHandler,
   listIndentPlugin,
   livePreviewField,
+  refreshWikiLinksEffect,
   replacedBlockDeleteKeymap,
   smoothMouseSelectionStyle,
   wikilinkConfigFacet,
@@ -296,6 +297,11 @@ export class MyEdit {
     this.view.dispatch({
       effects: this.indentCompartment.reconfigure(buildIndentExtensions(indent)),
     });
+  }
+
+  /** Recheck displayed WikiLinks using the current wikilink.resolve callback. */
+  refreshWikiLinks(): void {
+    this.view.dispatch({ effects: refreshWikiLinksEffect.of(undefined) });
   }
 
   getCursorPosition(): CursorPosition {

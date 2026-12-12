@@ -21,6 +21,7 @@ import {
   featuresConfigFacet,
   initialFocusFacet,
   livePreviewField,
+  refreshWikiLinksEffect,
   replacedBlockDeleteKeymap,
   wikilinkConfigFacet,
 } from "./extensions/live-preview.ts";
@@ -328,6 +329,55 @@ describe("livePreviewField & featuresConfigFacet", () => {
     });
     expect(classes).toContain("myedit-wikilink");
     expect(classes).toContain("myedit-wikilink myedit-wikilink-broken");
+  });
+
+  test("refreshes WikiLink marks after target changes without rebuilding other decorations", () => {
+    const doc = "[[Old|caption]] [[New]] `[[Code]]`\n\n![](photo.png)";
+    let targets = new Set(["Old"]);
+    const resolved: string[] = [];
+    const state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length - 1),
+      extensions: [
+        ...baseExtensions,
+        wikilinkConfigFacet.of({
+          resolve(target) {
+            resolved.push(target);
+            return targets.has(target);
+          },
+        }),
+      ],
+    });
+    const preview = state.field(livePreviewField);
+    resolved.length = 0;
+    targets = new Set(["New"]);
+    const refresh = { effects: refreshWikiLinksEffect.of(undefined) };
+    const transaction = state.update(refresh);
+    const next = transaction.state.field(livePreviewField);
+    const collect = (decorations: typeof preview.decorations) => {
+      const links: [string, string, string][] = [];
+      const other: unknown[] = [];
+      decorations.between(0, state.doc.length, (from, to, decoration) => {
+        const target = decoration.spec.attributes?.["data-wikilink"];
+        if (target === undefined) other.push(decoration);
+        else links.push([target, state.sliceDoc(from, to), decoration.spec.class]);
+      });
+      return { links, other };
+    };
+    const before = collect(preview.decorations);
+    const after = collect(next.decorations);
+
+    expect(transaction.docChanged).toBe(false);
+    expect(transaction.state.selection.eq(state.selection)).toBe(true);
+    expect(resolved).toEqual(["Old", "New"]);
+    expect(after.links).toEqual([
+      ["Old", "caption", "myedit-wikilink myedit-wikilink-broken"],
+      ["New", "New", "myedit-wikilink"],
+    ]);
+    expect(after.other).toHaveLength(before.other.length);
+    after.other.forEach((decoration, index) => expect(decoration).toBe(before.other[index]));
+    expect(next.atomicRanges).toBe(preview.atomicRanges);
+    expect(transaction.state.update(refresh).state.field(livePreviewField)).toBe(next);
   });
 
   test("renders standalone images as block widgets and inline images as span widgets", () => {
