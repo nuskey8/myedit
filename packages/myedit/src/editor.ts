@@ -160,6 +160,7 @@ export class MyEdit {
       : [];
 
     const extensions = [
+      options.extensions ?? [],
       history(),
       drawSelection(),
       EditorView.lineWrapping,

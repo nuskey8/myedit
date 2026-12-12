@@ -128,8 +128,19 @@ const content = ref("# Hello Vue");
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink の解決・補完・クリック設定        |
 | `embeds`         | `EmbedProvider[]`               | `undefined`                  | 独自形式の埋め込みプロバイダ               |
 | `resolveUrl`     | `UrlResolver`                   | `undefined`                  | 表示時に画像とリンクの URL を変換          |
+| `extensions`     | `Extension`                     | `undefined`                  | 追加の CodeMirror 拡張                     |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | ドキュメント変更時のコールバック           |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | カーソル位置変更時のコールバック           |
+
+#### CodeMirror 拡張
+
+エディタ作成時に CodeMirror 拡張を単体または配列で指定できます。同じ優先順位では、指定した拡張が組み込みの拡張より先に適用されます。優先順位を明示するには CodeMirror の `Prec` を使います。
+
+```ts
+createMyEdit(container, {
+  extensions: [customSearchPanel, customKeymap],
+});
+```
 
 #### `UrlResolver`
 

@@ -82,6 +82,10 @@ export const MyEditEditor = defineComponent({
       type: Function as PropType<UrlResolver>,
       default: undefined,
     },
+    extensions: {
+      type: [Array, Object] as PropType<MyEditOptions["extensions"]>,
+      default: undefined,
+    },
   },
   emits: {
     "update:modelValue": (_value: string) => true,
@@ -104,6 +108,7 @@ export const MyEditEditor = defineComponent({
         wikilink: props.wikilink,
         embeds: props.embeds,
         resolveUrl: props.resolveUrl,
+        extensions: props.extensions,
         onChange: (val) => emit("update:modelValue", val),
         onCursorChange: (pos) => emit("cursorChange", pos),
       });

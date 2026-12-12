@@ -31,6 +31,7 @@ export function useMyEdit(
       wikilink: initial.wikilink,
       embeds: initial.embeds,
       resolveUrl: initial.resolveUrl,
+      extensions: initial.extensions,
       onChange: (val) => optionsRef.current.onChange?.(val),
       onCursorChange: (pos) => optionsRef.current.onCursorChange?.(pos),
     });

@@ -128,8 +128,19 @@ const content = ref("# Hello Vue");
 | `wikilink`       | `WikiLinkOptions`               | `undefined`                  | WikiLink resolution, completion, and click config      |
 | `embeds`         | `EmbedProvider[]`               | `undefined`                  | Custom embed providers                                 |
 | `resolveUrl`     | `UrlResolver`                   | `undefined`                  | Rewrite image and link destinations for display        |
+| `extensions`     | `Extension`                     | `undefined`                  | Extra CodeMirror extensions                            |
 | `onChange`       | `(value: string) => void`       | `undefined`                  | Callback fired when the document changes               |
 | `onCursorChange` | `(pos: CursorPosition) => void` | `undefined`                  | Callback fired when the cursor position changes        |
+
+#### CodeMirror extensions
+
+Pass a CodeMirror extension or an array of extensions when creating the editor. At the same precedence, supplied extensions come before the built-in extensions. Use CodeMirror's `Prec` to set an explicit priority.
+
+```ts
+createMyEdit(container, {
+  extensions: [customSearchPanel, customKeymap],
+});
+```
 
 #### `UrlResolver`
 
