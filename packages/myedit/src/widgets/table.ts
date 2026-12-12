@@ -3,6 +3,8 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { createTable, getCoreRowModel, type ColumnDef } from "@tanstack/table-core";
 import { indentBlockWidget } from "../extensions/block-indent.ts";
 import { createCodeToggleButton } from "../extensions/source-toggle.ts";
+import { resolveLinkUrl, resolveUrlFacet } from "../extensions/url.ts";
+import type { UrlResolver } from "../types.ts";
 import { renderKatexCached } from "./math.ts";
 
 type ColumnAlign = "left" | "center" | "right" | null;
@@ -108,31 +110,7 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-export function sanitizeHref(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-  // Decode basic HTML entities created by escapeHtml before checking scheme
-  const decoded = trimmed
-    .replace(/&amp;/gi, "&")
-    .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\d+);?/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)));
-  // Strip ASCII control characters and whitespace that browsers ignore in schemes
-  let normalized = "";
-  for (let i = 0; i < decoded.length; i++) {
-    const code = decoded.charCodeAt(i);
-    if (code > 0x20 && code !== 0x7f) {
-      normalized += decoded[i];
-    }
-  }
-  if (/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(normalized)) {
-    return /^(?:https?|mailto|tel):/i.test(normalized) ? trimmed : null;
-  }
-  return trimmed;
-}
-
-export function renderInlineMarkdown(raw: string): string {
+export function renderInlineMarkdown(raw: string, resolveUrl?: UrlResolver): string {
   const codePlaceholders: string[] = [];
   let text = raw.replace(/\uE000/g, "").replace(/`([^`]+)`/g, (_m, code: string) => {
     const idx = codePlaceholders.length;
@@ -151,21 +129,22 @@ export function renderInlineMarkdown(raw: string): string {
     return `\uE000MATH${idx}\uE000`;
   });
 
-  text = escapeHtml(text);
-
   const linkPlaceholders: string[] = [];
   text = text.replace(
     /\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)/g,
     (_m, label: string, url: string) => {
-      const safe = sanitizeHref(url);
+      const safe = resolveLinkUrl(url, resolveUrl);
       if (!safe) return label;
+      // Keep subsequent inline placeholder replacements out of the href attribute.
+      const href = escapeHtml(safe).replace(/\uE000/g, "&#57344;");
       const idx = linkPlaceholders.length;
       linkPlaceholders.push(
-        `<a class="myedit-link" href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+        `<a class="myedit-link" href="${href}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`,
       );
       return `\uE000LINK${idx}\uE000`;
     },
   );
+  text = escapeHtml(text);
   text = text.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
   text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
@@ -229,6 +208,7 @@ export class TableWidget extends WidgetType {
     const totalRows = allRows.length;
     const totalCols = parsed.headers.length;
 
+    const resolveUrl = view.state.facet(resolveUrlFacet);
     const cleanups: Array<() => void> = [];
 
     const commitTable = (next: ParsedTable): void => {
@@ -777,7 +757,7 @@ export class TableWidget extends WidgetType {
 
         const content = document.createElement("span");
         content.className = "myedit-table-cell-content";
-        content.innerHTML = renderInlineMarkdown(rawText);
+        content.innerHTML = renderInlineMarkdown(rawText, resolveUrl);
         th.appendChild(content);
 
         // Top pill drag handle for column (pointer-based drag with live ghost + handle)
@@ -826,7 +806,7 @@ export class TableWidget extends WidgetType {
 
         const content = document.createElement("span");
         content.className = "myedit-table-cell-content";
-        content.innerHTML = renderInlineMarkdown(rawText);
+        content.innerHTML = renderInlineMarkdown(rawText, resolveUrl);
         td.appendChild(content);
 
         if (colIdx === 0) {

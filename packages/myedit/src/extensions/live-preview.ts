@@ -44,9 +44,10 @@ import { ImageWidget } from "../widgets/image.ts";
 import { LinkCardWidget } from "../widgets/link-card.ts";
 import { MathWidget } from "../widgets/math.ts";
 import { MermaidWidget } from "../widgets/mermaid.ts";
-import { sanitizeHref, TableWidget } from "../widgets/table.ts";
+import { TableWidget } from "../widgets/table.ts";
 import { blockIndentColumns } from "./block-indent.ts";
 import { editorFocusedEffect, toggleSourceModeEffect } from "./source-toggle.ts";
+import { resolveLinkUrl, resolveUrlFacet, sanitizeHref } from "./url.ts";
 
 export { editorFocusedEffect };
 
@@ -423,6 +424,7 @@ function buildLivePreview(
     }).range(lineFrom);
   };
   const features = state.facet(featuresConfigFacet);
+  const resolveUrl = state.facet(resolveUrlFacet);
   const embedsConfig = features.embeds ? state.facet(embedsConfigFacet) : null;
   const imageEmbedMatches = embedsConfig?.hasCustom ? new Map<number, EmbedMatch | null>() : null;
   const tree = syntaxTree(state);
@@ -877,7 +879,7 @@ function buildLivePreview(
         const linkMatch = /^\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)$/.exec(raw);
         if (linkMatch) {
           const labelLen = linkMatch[1].length;
-          const safeHref = sanitizeHref(linkMatch[2].trim());
+          const safeHref = resolveLinkUrl(linkMatch[2], resolveUrl);
           inlineSkipRanges.push({ from: from + 1 + labelLen, to });
           if (isClosingInComposition(activeCompositionRange, from + 1 + labelLen, to)) {
             return false;
@@ -901,7 +903,7 @@ function buildLivePreview(
       if (name === "URL") {
         inlineSkipRanges.push({ from, to });
         if (isClosingInComposition(activeCompositionRange, to - 1, to)) return;
-        const safeHref = sanitizeHref(doc.sliceString(from, to).trim());
+        const safeHref = resolveLinkUrl(doc.sliceString(from, to), resolveUrl);
         decorations.push(
           (safeHref
             ? Decoration.mark({ class: "myedit-link", attributes: { "data-href": safeHref } })
@@ -927,9 +929,10 @@ function buildLivePreview(
           if (!inSourceMode) {
             replacedBlocks.push({ from, to });
             const isBlock = from === line.from && to === line.to;
+            const src = resolveUrl?.(imgMatch[2].trim()) ?? imgMatch[2];
             decorations.push(
               Decoration.replace({
-                widget: new ImageWidget(imgMatch[2], imgMatch[1], from, line.number, isBlock),
+                widget: new ImageWidget(src, imgMatch[1], from, line.number, isBlock),
                 ...(isBlock ? { block: true } : {}),
               }).range(from, to),
             );
@@ -1017,17 +1020,19 @@ function buildLivePreview(
       }
     }
 
-    if (
+    const cardUrl =
       features.linkCards &&
       standaloneHttp &&
       (trimmed.startsWith("https://") || trimmed.startsWith("http://"))
-    ) {
+        ? resolveLinkUrl(trimmed, resolveUrl)
+        : null;
+    if (cardUrl) {
       const inSourceMode = sourceModeLines.has(l) && activeLines.has(l);
       if (!inSourceMode) {
         replacedBlocks.push({ from: lineFrom, to: lineTo });
         decorations.push(
           Decoration.replace({
-            widget: new LinkCardWidget(trimmed, lineFrom, l),
+            widget: new LinkCardWidget(cardUrl, lineFrom, l),
             block: true,
           }).range(lineFrom, lineTo),
         );
@@ -1953,7 +1958,7 @@ export const linkClickHandler = EditorView.domEventHandlers({
     const linkEl = target?.closest<HTMLElement>("[data-href]");
     if (!linkEl) return false;
     const href = linkEl.dataset.href;
-    const safe = href ? sanitizeHref(href) : null;
+    const safe = href ? sanitizeHref(href, !!view.state.facet(resolveUrlFacet)) : null;
     if (safe) {
       window.open(safe, "_blank", "noopener,noreferrer");
       return true;

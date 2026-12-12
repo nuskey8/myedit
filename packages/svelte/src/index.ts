@@ -24,6 +24,7 @@ export function myedit(
     features: initialOptions.features,
     wikilink: initialOptions.wikilink,
     embeds: initialOptions.embeds,
+    resolveUrl: initialOptions.resolveUrl,
     onChange: (val) => currentOptions.onChange?.(val),
     onCursorChange: (pos) => currentOptions.onCursorChange?.(pos),
   });
