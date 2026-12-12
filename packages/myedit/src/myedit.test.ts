@@ -1,5 +1,5 @@
 import { CompletionContext } from "@codemirror/autocomplete";
-import { indentWithTab } from "@codemirror/commands";
+import { history, indentWithTab, undo, undoDepth } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
@@ -26,6 +26,7 @@ import {
 } from "./extensions/live-preview.ts";
 import { toggleSourceModeEffect } from "./extensions/source-toggle.ts";
 import { resolveUrlFacet, sanitizeHref } from "./extensions/url.ts";
+import { externalValueUpdate, valueUpdate } from "./extensions/value-sync.ts";
 import {
   builtinEmbeds,
   EmbedWidget,
@@ -62,6 +63,33 @@ function createMockView(state: EditorState): {
   } as unknown as EditorView;
   return { view, getState: () => current };
 }
+
+describe("external value synchronization", () => {
+  test("maps the selection and existing Undo history across an external change", () => {
+    const initial = EditorState.create({ doc: "one two", extensions: [history()] });
+    const edited = initial.update({
+      changes: { from: 7, insert: "!" },
+      selection: { anchor: 7, head: 4 },
+    }).state;
+    const sync = valueUpdate(edited, "prefix one two!", true)!;
+    const transaction = edited.update(sync);
+    expect(transaction.annotation(externalValueUpdate)).toBe(true);
+    expect(transaction.state.selection.main.anchor).toBe(14);
+    expect(transaction.state.selection.main.head).toBe(11);
+    expect(undoDepth(transaction.state)).toBe(1);
+    const { view, getState } = createMockView(transaction.state);
+    expect(undo(view)).toBe(true);
+    expect(getState().doc.toString()).toBe("prefix one two");
+  });
+
+  test("skips equal values and keeps explicit programmatic changes undoable", () => {
+    const initial = EditorState.create({ doc: "one\ntwo", extensions: [history()] });
+    expect(valueUpdate(initial, "one\r\ntwo", true)).toBeUndefined();
+    const transaction = initial.update(valueUpdate(initial, "one\nnew", false)!);
+    expect(transaction.annotation(externalValueUpdate)).toBeUndefined();
+    expect(undoDepth(transaction.state)).toBe(1);
+  });
+});
 
 describe("parseEmbedUrl", () => {
   test("parses YouTube watch and short URLs", () => {

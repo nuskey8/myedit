@@ -156,7 +156,7 @@ export function App() {
         <MyEditEditor
           class="demo-editor-inner"
           editorRef={editorRef}
-          value={SAMPLE_MARKDOWN}
+          defaultValue={SAMPLE_MARKDOWN}
           theme={theme}
           readOnly={readOnly}
           placeholder="Write Markdown here..."

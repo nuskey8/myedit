@@ -1,7 +1,12 @@
 import { createElement, useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { createMyEdit, type MyEdit, type MyEditOptions } from "@myedit/core";
 
-export interface MyEditProps extends MyEditOptions {
+export interface UseMyEditOptions extends MyEditOptions {
+  /** Initial Markdown used when value is undefined. */
+  defaultValue?: string;
+}
+
+export interface MyEditProps extends UseMyEditOptions {
   className?: string;
   style?: CSSProperties;
   editorRef?: RefObject<MyEdit | null>;
@@ -9,7 +14,7 @@ export interface MyEditProps extends MyEditOptions {
 
 export function useMyEdit(
   containerRef: RefObject<HTMLElement | null>,
-  options: MyEditOptions = {},
+  options: UseMyEditOptions = {},
 ): RefObject<MyEdit | null> {
   const instanceRef = useRef<MyEdit | null>(null);
   const mountedRef = useRef(false);
@@ -22,7 +27,7 @@ export function useMyEdit(
 
     const initial = optionsRef.current;
     const editor = createMyEdit(el, {
-      value: initial.value,
+      value: initial.value ?? initial.defaultValue,
       theme: initial.theme,
       placeholder: initial.placeholder,
       readOnly: initial.readOnly,
@@ -47,8 +52,8 @@ export function useMyEdit(
   }, [containerRef]);
 
   useEffect(() => {
-    if (mountedRef.current && options.value !== undefined) {
-      instanceRef.current?.setValue(options.value);
+    if (mountedRef.current) {
+      instanceRef.current?.syncValue(options.value);
     }
   }, [options.value]);
 
