@@ -236,6 +236,11 @@ export class MyEdit {
     return this.view.state.doc.toString();
   }
 
+  /** Get the CodeMirror view owned by this editor. Use it until this editor is destroyed. */
+  getEditorView(): EditorView {
+    return this.view;
+  }
+
   setValue(value: string): void {
     this.cancelValueSync();
     const update = valueUpdate(this.view.state, value);
