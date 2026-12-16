@@ -2048,6 +2048,56 @@ export const blockSelectionPlugin = ViewPlugin.fromClass(
   },
 );
 
+function moveOneLine(view: EditorView, forward: boolean): boolean {
+  const { state } = view;
+  const { doc, selection } = state;
+  const cursor = selection.main;
+  if (!cursor.empty || selection.ranges.length > 1) return false;
+
+  const { replacedBlocks } = state.field(livePreviewField);
+  const current = replacedBlocks.find((b) => cursor.head >= b.from && cursor.head <= b.to);
+  const edge = current ? (forward ? current.to : current.from) : cursor.head;
+  const number = doc.lineAt(edge).number + (forward ? 1 : -1);
+  if (number < 1 || number > doc.lines) return false;
+
+  const line = doc.line(number);
+  const block = replacedBlocks.find((b) => line.from >= b.from && line.from <= b.to);
+  let target = EditorSelection.cursor(block?.from ?? line.from);
+  if (!current) {
+    const moved = view.moveVertically(cursor, forward);
+    if (moved.head === cursor.head) return false;
+    const sameLine = doc.lineAt(moved.head).number === doc.lineAt(cursor.head).number;
+    if (sameLine || !block) target = moved;
+    if (!block && (forward ? moved.head > line.to : moved.head < line.from)) {
+      // Hit-test the nearest visual row when layout measurements skip a line.
+      const rect = view.coordsAtPos(forward ? line.from : line.to, forward ? 1 : -1);
+      const goal = moved.goalColumn ?? cursor.goalColumn;
+      const pos =
+        rect && goal != null
+          ? view.posAtCoords({
+              x: view.contentDOM.getBoundingClientRect().left + goal,
+              y: (rect.top + rect.bottom) / 2,
+            })
+          : null;
+      const start = doc.lineAt(cursor.head).from;
+      const column = countColumn(doc.sliceString(start, cursor.head), state.tabSize);
+      const fallback = line.from + findColumn(line.text, column, state.tabSize);
+      target = EditorSelection.cursor(
+        pos != null && pos >= line.from && pos <= line.to ? pos : fallback,
+        0,
+        undefined,
+        goal,
+      );
+    }
+  }
+  view.dispatch({
+    selection: EditorSelection.create([target]),
+    scrollIntoView: true,
+    userEvent: "select",
+  });
+  return true;
+}
+
 /**
  * Backspace / Delete adjacent to a replaced widget block (Embed, LinkCard, Image, Table, Mermaid, Block Math)
  * deletes the entire block cleanly in one keypress.
@@ -2088,80 +2138,8 @@ export const replacedBlockDeleteKeymap = Prec.high(
         return false;
       },
     },
-    {
-      key: "ArrowDown",
-      run(view) {
-        const { state } = view;
-        if (!state.selection.main.empty) return false;
-        const head = state.selection.main.head;
-        const { replacedBlocks } = state.field(livePreviewField);
-        const currentLine = state.doc.lineAt(head);
-
-        // If currently on a replaced block's start/end, step to the line after it
-        for (let i = 0; i < replacedBlocks.length; i++) {
-          const block = replacedBlocks[i];
-          if (head >= block.from && head <= block.to) {
-            const endLine = state.doc.lineAt(block.to);
-            if (endLine.number < state.doc.lines) {
-              const afterLine = state.doc.line(endLine.number + 1);
-              view.dispatch({ selection: { anchor: afterLine.from }, scrollIntoView: true });
-              return true;
-            }
-            return false;
-          }
-        }
-
-        // If next line is a replaced block, land on its left side (block.from)
-        if (currentLine.number < state.doc.lines) {
-          const nextLine = state.doc.line(currentLine.number + 1);
-          for (let i = 0; i < replacedBlocks.length; i++) {
-            const block = replacedBlocks[i];
-            if (nextLine.from >= block.from && nextLine.from <= block.to) {
-              view.dispatch({ selection: { anchor: block.from }, scrollIntoView: true });
-              return true;
-            }
-          }
-        }
-        return false;
-      },
-    },
-    {
-      key: "ArrowUp",
-      run(view) {
-        const { state } = view;
-        if (!state.selection.main.empty) return false;
-        const head = state.selection.main.head;
-        const { replacedBlocks } = state.field(livePreviewField);
-        const currentLine = state.doc.lineAt(head);
-
-        // If currently on a replaced block's start/end, step to the line before it
-        for (let i = 0; i < replacedBlocks.length; i++) {
-          const block = replacedBlocks[i];
-          if (head >= block.from && head <= block.to) {
-            const startLine = state.doc.lineAt(block.from);
-            if (startLine.number > 1) {
-              const beforeLine = state.doc.line(startLine.number - 1);
-              view.dispatch({ selection: { anchor: beforeLine.from }, scrollIntoView: true });
-              return true;
-            }
-            return false;
-          }
-        }
-
-        // If prev line is a replaced block, land on its left side (block.from)
-        if (currentLine.number > 1) {
-          const prevLine = state.doc.line(currentLine.number - 1);
-          for (let i = 0; i < replacedBlocks.length; i++) {
-            const block = replacedBlocks[i];
-            if (prevLine.from >= block.from && prevLine.from <= block.to) {
-              view.dispatch({ selection: { anchor: block.from }, scrollIntoView: true });
-              return true;
-            }
-          }
-        }
-        return false;
-      },
-    },
+    { key: "ArrowDown", run: (view) => moveOneLine(view, true) },
+    { key: "ArrowUp", run: (view) => moveOneLine(view, false) },
     {
       key: "Backspace",
       run(view) {

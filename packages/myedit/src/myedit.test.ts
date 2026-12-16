@@ -771,6 +771,56 @@ describe("commands & readOnly guards", () => {
     );
   });
 
+  test("vertical arrows cannot skip a paragraph or blank line beside a callout", () => {
+    const doc = "> [!NOTE]\n> Note text\n\nFirst paragraph\n\nSecond paragraph";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: doc.indexOf("Second paragraph") - 1 },
+      extensions: [markdown(), livePreviewField, replacedBlockDeleteKeymap],
+    });
+    const { view } = createMockView(state);
+    const run = (key: string) =>
+      state
+        .facet(keymap)
+        .flat()
+        .find((b) => b.key === key)!.run!(view);
+    view.coordsAtPos = () => null;
+    view.moveVertically = () => EditorSelection.cursor(doc.indexOf("Note text"));
+    expect(run("ArrowUp")).toBe(true);
+    expect(view.state.selection.main.head).toBe(doc.indexOf("First paragraph"));
+    view.moveVertically = () => EditorSelection.cursor(doc.indexOf("Second paragraph"));
+    expect(run("ArrowDown")).toBe(true);
+    expect(view.state.selection.main.head).toBe(doc.indexOf("Second paragraph") - 1);
+  });
+
+  test.each([
+    ["consecutive blanks down", "A\n\n\nB", "ArrowDown", 0, 4, 2],
+    ["consecutive blanks up", "A\n\n\nB", "ArrowUp", 4, 0, 3],
+    ["short line", "abcd\nx\nabcd", "ArrowDown", 3, 10, 6],
+    ["Japanese text", "あいう\nかきく\nさしす", "ArrowUp", 10, 2, 6],
+    ["wrapped row before math", "abcdef\n$$\nx\n$$\nB", "ArrowDown", 0, 3, 3],
+    ["enter math from above", "A\n$$\nx\n$$\nB", "ArrowDown", 0, 10, 2],
+    ["enter math from below", "A\n$$\nx\n$$\nB", "ArrowUp", 10, 0, 2],
+    ["leave math below", "A\n$$\nx\n$$\nB", "ArrowDown", 2, 0, 10],
+    ["leave math above", "A\n$$\nx\n$$\nB", "ArrowUp", 2, 10, 0],
+  ] as const)("vertical arrows: %s", (_, doc, key, anchor, moved, expected) => {
+    const state = EditorState.create({
+      doc,
+      selection: { anchor },
+      extensions: [markdown(), livePreviewField, replacedBlockDeleteKeymap],
+    });
+    const { view } = createMockView(state);
+    view.coordsAtPos = () => null;
+    view.moveVertically = () => EditorSelection.cursor(moved, 0, undefined, 40);
+    const binding = state
+      .facet(keymap)
+      .flat()
+      .find((b) => b.key === key)!;
+    expect(binding.run!(view)).toBe(true);
+    expect(view.state.selection.main.head).toBe(expected);
+    if (!doc.includes("$$")) expect(view.state.selection.main.goalColumn).toBe(40);
+  });
+
   test("replacedBlockDeleteKeymap does not delete blocks when readOnly", () => {
     const bindings = EditorState.create({ extensions: [replacedBlockDeleteKeymap] })
       .facet(keymap)
